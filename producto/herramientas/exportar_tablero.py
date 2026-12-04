@@ -187,9 +187,8 @@ def main(artifact=False):
         mapa_previo = "<div id='mapdiv' style='height:380px;border-radius:14px;border:1px solid #E3E8EF'></div>"
         libs = ("<link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'>"
                 "<script src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'></script>")
-    inicio = ("<title>Tablero 4site Toluca</title>" if artifact else
-              "<!doctype html><html lang='es-MX'><head><meta charset='utf-8'>"
-              "<meta name='viewport' content='width=device-width,initial-scale=1'><title>4site · Recorrido de ejemplo</title>")
+    inicio = (              "<!doctype html><html lang='es-MX'><head><meta charset='utf-8'>"
+              "<meta name='viewport' content='width=device-width,initial-scale=1'><title>" + ("Tablero 4site Toluca" if artifact else "4site · Recorrido de ejemplo") + "</title>")
     css = """
 body{margin:0;background:#F3F5F9;color-scheme:light;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#13243B}
 .wrap{max-width:1380px;margin:0 auto;padding:16px}
@@ -299,7 +298,7 @@ document.querySelectorAll('.radios button').forEach(b=>b.onclick=()=>verRadio(+b
                         ("zonas", "🗺️ ¿Dónde abrir o reubicarme?", "Tengo el giro y busco zona, o voy a cerrar y quiero moverme.")))
     pagina = f"""{inicio}{libs}
 {db.CSS}{tablero.CSS}
-<style>{css}</style>{'' if artifact else '</head><body>'}<div class='wrap'>
+<style>{css}</style></head><body><div class='wrap'>
 <div class='aviso'><b>Recorrido de ejemplo de 4site.</b> Así se ve la app: eliges qué necesitas, el giro y la dirección, marcas
 el punto en el mapa y analizas. Los resultados son datos reales de Toluca (Google Maps, 24/11/2026; INEGI: Censo 2020 y
 DENUE 11/2026). {nota_mapa}</div>
@@ -343,7 +342,7 @@ DENUE 11/2026). {nota_mapa}</div>
 <p class='db-note'>4site · Don't guess. Foresee. · Reporte de apoyo; no sustituye la verificación en persona.</p>
 </div>
 </div>
-<script>const UB={{lat:{ub.lat},lng:{ub.lng}}}; const ARTIFACT={'true' if artifact else 'false'};{js}</script>{'' if artifact else '</body></html>'}"""
+<script>const UB={{lat:{ub.lat},lng:{ub.lng}}}; const ARTIFACT={'true' if artifact else 'false'};{js}</script></body></html>"""
     salida = os.path.join(BASE, "landing", "tablero_liga.html" if artifact else "tablero_demo.html")
     with open(salida, "w", encoding="utf-8") as fh:
         fh.write(pagina)
