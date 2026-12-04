@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4site · Revisa un local antes de rentarlo</title>
+<meta name="description" content="Antes de rentar un local para tu negocio, revisa la competencia cercana, qué atrae clientes, los riesgos y qué comprobar en tu visita. Primera ubicación gratis.">
+<meta property="og:title" content="¿Vas a rentar un local? Revísalo antes de firmar · 4site">
+<meta property="og:description" content="Competencia cercana, lugares que atraen clientes, riesgos y lista para tu visita. Primera ubicación gratis.">
+<style>
+  :root { --marino:#13243B; --oro:#8A6420; --oro-claro:#F4ECDC; --gris:#5C6B7A; --borde:#E3E8EF; --verde:#1E7F4F; --ambar:#B26A00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--marino); line-height:1.55; }
+  .wrap { max-width:960px; margin:0 auto; padding:0 20px; }
+  header { padding:16px 0; display:flex; justify-content:space-between; align-items:center; }
+  .logo { font-weight:800; font-size:22px; letter-spacing:-.5px; }
+  .lema { font-style:italic; color:var(--oro); font-size:14px; }
+  .hero { padding:28px 0 36px; }
+  h1 { font-size:clamp(28px,5vw,44px); line-height:1.15; margin:0 0 14px; letter-spacing:-.5px; }
+  .sub { font-size:18px; color:#2B3B52; max-width:640px; margin:0 0 22px; }
+  .ctas { display:flex; gap:12px; flex-wrap:wrap; }
+  .btn { display:inline-block; padding:14px 22px; border-radius:10px; font-weight:700; text-decoration:none; font-size:16px; }
+  .btn-1 { background:var(--marino); color:#fff; }
+  .btn-2 { border:1.5px solid var(--marino); color:var(--marino); }
+  .nota { color:var(--gris); font-size:14px; margin-top:10px; }
+  section { padding:34px 0; border-top:1px solid var(--borde); }
+  h2 { font-size:26px; margin:0 0 16px; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); }
+  .card { border:1px solid var(--borde); border-radius:12px; padding:18px; background:#fff; }
+  .paso { font-size:13px; font-weight:800; color:var(--oro); letter-spacing:.06em; text-transform:uppercase; }
+  .ej { border:1.5px solid var(--ambar); background:#FFF8EC; border-radius:12px; padding:18px; }
+  .ej .num { font-size:44px; font-weight:800; line-height:1; color:var(--ambar); }
+  .ej-tag { font-size:12px; color:var(--gris); text-transform:uppercase; letter-spacing:.06em; }
+  ul.check { list-style:none; padding:0; margin:0; }
+  ul.check li { padding:4px 0 4px 26px; position:relative; }
+  ul.check li::before { content:"✓"; position:absolute; left:0; color:var(--verde); font-weight:800; }
+  ul.no li::before { content:"✕"; color:#B42318; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th, td { text-align:left; padding:10px; border-bottom:1px solid var(--borde); vertical-align:top; }
+  th { background:#F7F9FC; }
+  .precio { font-size:36px; font-weight:800; }
+  .destacado { border:2px solid var(--marino); }
+  details { border:1px solid var(--borde); border-radius:10px; padding:12px 16px; margin-bottom:10px; }
+  summary { font-weight:700; cursor:pointer; }
+  footer { padding:30px 0 40px; color:var(--gris); font-size:14px; border-top:1px solid var(--borde); }
+  .chip { display:inline-block; background:#EEF2F7; border-radius:99px; padding:2px 10px; font-size:13px; margin:2px 4px 2px 0; }
+</style>
+<!-- Meta Pixel: en una página estática SÍ se ejecuta (en Streamlit no). Cambia el ID si usas otro. -->
+<script>
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;
+s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init','1436219981860379'); fbq('track','PageView');
+function irApp(origen){ try{ fbq('track','Lead',{content_name:origen}); }catch(e){} }
+</script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">4site</div>
+    <div class="lema">Don't guess. Foresee.</div>
+  </header>
+
+  <div class="hero">
+    <h1>¿Vas a rentar un local para tu negocio? Revísalo antes de firmar.</h1>
+    <p class="sub">Elige tu giro y escribe la dirección. En menos de un minuto ves quién es tu competencia cercana, qué hay alrededor que atraiga clientes, los riesgos y qué revisar cuando vayas a verlo.</p>
+    <div class="ctas">
+      <a class="btn btn-1" href="https://4site-app-mx.streamlit.app/" onclick="irApp('hero')">Revisar mi local gratis</a>
+      <a class="btn btn-2" href="reporte_muestra_4site.pdf" target="_blank">Ver un reporte de ejemplo</a>
+    </div>
+    <p class="nota">La primera ubicación es gratis y no pide registro. Para negocios en México.</p>
+  </div>
+
+  <section>
+    <h2>Así se ve un resultado</h2>
+    <div class="grid">
+      <div class="ej">
+        <div class="ej-tag">Ejemplo real · Cafetería · Centro de Toluca · 24/11/2026</div>
+        <div style="display:flex;gap:14px;align-items:center;margin:10px 0;">
+          <div class="num">65</div>
+          <div><b>Con reservas.</b> Puede funcionar si resuelves los riesgos.</div>
+        </div>
+        <div><b>A favor:</b> universidades y 11 oficinas a menos de 500 m; está sobre avenida.</div>
+        <div style="margin-top:6px;"><b>En contra:</b> 15 cafeterías con reseñas a menos de 300 m; la más cercana a 69 m.</div>
+        <div style="margin-top:6px;"><b>Revisa en tu visita:</b> cuántas personas pasan entre 7:30 y 9:30 am y si la instalación soporta una máquina de espresso.</div>
+      </div>
+      <div class="card">
+        <b>¿Qué es ese 65?</b>
+        <p style="margin:6px 0 0;">El Índice 4site suma tres señales que sí se ven en un mapa: competencia directa (hasta 40 puntos), lugares que atraen clientes a tu giro (hasta 35) y tipo de calle (hasta 25). Te mostramos de dónde sale cada punto.</p>
+        <p style="margin:8px 0 0;" class="nota">No es probabilidad de éxito ni pronóstico de ventas. Sirve para comparar locales y saber qué comprobar.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>¿Es para ti?</h2>
+    <div class="grid">
+      <div class="card">
+        <b>Sí, si…</b>
+        <ul class="check">
+          <li>Vas a abrir tu primer local o una segunda sucursal.</li>
+          <li>Ya tienes 1 a 3 locales en la mira y quieres compararlos.</li>
+          <li>Tu negocio es de barrio o de zona: comida, café, estética, farmacia, consultorio, gimnasio, abarrotes, ferretería, guardería…</li>
+        </ul>
+      </div>
+      <div class="card">
+        <b>No es para ti si…</b>
+        <ul class="check no">
+          <li>Buscas una garantía de ventas o un pronóstico exacto: nadie puede dártelo con un mapa.</li>
+          <li>Necesitas un estudio de mercado formal para un banco o inversionistas (para eso cotizamos estudios a la medida).</li>
+          <li>Tu negocio es 100% en línea o el local está fuera de México.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Cómo funciona</h2>
+    <div class="grid">
+      <div class="card"><div class="paso">Paso 1</div><b>Dinos qué negocio quieres abrir</b><p style="margin:6px 0 0;">Elige tu giro de la lista.</p></div>
+      <div class="card"><div class="paso">Paso 2</div><b>Escribe la dirección del local</b><p style="margin:6px 0 0;">O pega el enlace de Google Maps. Confirmas en el mapa que es el lugar correcto.</p></div>
+      <div class="card"><div class="paso">Paso 3</div><b>Lee qué encontramos y qué significa</b><p style="margin:6px 0 0;">Ventajas, riesgos, cuántos clientes al día necesitas para pagar la renta y qué revisar en tu visita.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Gratis y reporte completo</h2>
+    <table>
+      <tr><th></th><th>Gratis</th><th>Reporte completo</th></tr>
+      <tr><td>Lectura del local (favorable, con reservas o desfavorable) y cómo se calculó</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Mapa con competencia y lugares que atraen clientes</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Calculadora: cuánto necesitas vender para pagar el local</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Competidores con distancia, calificación y reseñas</td><td>3 más cercanos</td><td>Todos (hasta 20)</td></tr>
+      <tr><td>Riesgos detectados</td><td>Los 2 principales</td><td>Todos</td></tr>
+      <tr><td>Lista para tu visita y preguntas para el dueño del local</td><td>3 puntos</td><td>Completa</td></tr>
+      <tr><td>Comparación lado a lado</td><td>—</td><td>Hasta 3 locales</td></tr>
+      <tr><td>PDF para llevar a la visita o compartir</td><td>—</td><td>✓</td></tr>
+    </table>
+    <div class="grid" style="margin-top:18px;">
+      <div class="card destacado">
+        <div class="precio">$299 <span style="font-size:16px;font-weight:600;">MXN</span></div>
+        <div>Pago único · hasta 3 locales del mismo giro</div>
+        <p class="nota">Pago seguro con tarjeta. Tu código llega por correo en 1–2 minutos.</p>
+        <a class="btn btn-1" href="https://4site-app-mx.streamlit.app/" onclick="irApp('precio')">Empezar gratis</a>
+      </div>
+      <div class="card">
+        <b>¿Necesitas algo más profundo?</b>
+        <p style="margin:6px 0 0;">Estudios a la medida: demanda de un servicio específico, varias zonas, mapas de área de influencia y presentación para socios o inversionistas.</p>
+        <p style="margin:8px 0 0;"><a href="mailto:hola@4site.mx?subject=Estudio%20a%20la%20medida">Pide una cotización</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Lo que 4site no hace (y por qué te lo decimos)</h2>
+    <ul class="check no">
+      <li>No mide cuánta gente pasa por tu calle: te decimos cómo contarla tú en 30 minutos.</li>
+      <li>No conoce la renta, el estado del local ni los permisos: te damos las preguntas para el dueño.</li>
+      <li>No pronostica ventas ni garantiza éxito. Usa datos de Google Maps, que no registra todos los negocios.</li>
+    </ul>
+    <p class="nota">Preferimos decirte esto antes de que pagues. Lo que sí hacemos: ahorrarte visitas a locales que no convienen y ayudarte a llegar a la visita sabiendo qué buscar.</p>
+  </section>
+
+  <section>
+    <h2>Preguntas frecuentes</h2>
+    <details><summary>¿De dónde salen los datos?</summary><p>Competidores, calificaciones, reseñas, escuelas, transporte y plazas vienen de Google Maps, consultados en el momento. El contexto general del municipio viene de una tabla basada en el Censo 2020 del INEGI y se marca como referencia aproximada. Cada dato dice si es observado, estimado o interpretación nuestra.</p></details>
+    <details><summary>¿Funciona en mi ciudad?</summary><p>Funciona en cualquier dirección de México. En zonas donde Google Maps tiene pocos negocios registrados (pueblos o colonias nuevas) te avisamos que la cobertura es limitada y que la visita pesa más.</p></details>
+    <details><summary>¿Qué recibo exactamente si pago?</summary><p>Un código por correo que desbloquea el reporte completo para hasta 3 locales del mismo giro: todos los competidores, todos los riesgos, la lista completa para tu visita, preguntas para el dueño, comparación y un PDF descargable. <a href="reporte_muestra_4site.pdf" target="_blank">Mira un ejemplo</a>.</p></details>
+    <details><summary>¿Me dice si mi negocio va a funcionar?</summary><p>No. Nadie puede saberlo con un mapa. Te muestra señales a favor y en contra que se pueden observar y qué comprobar en persona para decidir mejor.</p></details>
+    <details><summary>¿Cuánto tarda?</summary><p>Menos de un minuto por ubicación. Si la app tarda en abrir la primera vez, espera unos segundos: se está encendiendo.</p></details>
+    <details><summary>Pagué y no me llegó el código</summary><p>Revisa spam o promociones. Si en 10 minutos no llega, escríbenos a <a href="mailto:hola@4site.mx">hola@4site.mx</a> con el correo con que pagaste.</p></details>
+  </section>
+
+  <footer>
+    4site · Don't guess. Foresee. · <a href="mailto:hola@4site.mx">hola@4site.mx</a> · Instagram <a href="https://instagram.com/4sitemx">@4sitemx</a><br>
+    4site es una herramienta de apoyo para decidir; no sustituye asesoría legal, fiscal ni la verificación en persona.
+  </footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+.env
+.venv/
+.streamlit/secrets.toml
+codigos_usos.json
+__pycache__/
+*.pyc
+.pytest_cache/
+datos_socios/socios.json
+datos_socios/usos_socios.json

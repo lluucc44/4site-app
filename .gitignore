@@ -205,3 +205,12 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# 4site: nunca subir claves
+.env
+.venv/
+.streamlit/secrets.toml
+**/codigos_usos.json
+**/datos_socios/socios.json
+**/datos_socios/usos_socios.json
+

@@ -1,0 +1,863 @@
+"""4site — Revisa un local antes de rentarlo.
+
+Recorrido: ¿Qué negocio? → ¿Dónde? → Esto encontramos → Qué significa → Siguientes pasos.
+Ejecutar:  streamlit run app.py
+"""
+from __future__ import annotations
+
+import os
+import sys
+import uuid
+from dataclasses import asdict
+
+import pandas as pd
+import streamlit as st
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from foursite.accesos import Accesos, MedicionMeta, PagosStripe  # noqa: E402
+from foursite.analisis import analizar, calculadora, vista_radio  # noqa: E402
+from foursite.datos import ErrorDatos, FuenteGoogle, Lugar, Ubicacion, extraer_coordenadas  # noqa: E402
+from foursite.giros import ATRACTORES, GIROS, MODO_EXPLICACION  # noqa: E402
+from foursite.reporte_pdf import generar_pdf  # noqa: E402
+from foursite import dashboard as db  # noqa: E402
+from foursite import inegi  # noqa: E402
+from foursite import denue, tablero  # noqa: E402
+from foursite import socios as socios_mod  # noqa: E402
+import streamlit.components.v1 as components  # noqa: E402
+import folium  # noqa: E402
+from streamlit_folium import st_folium  # noqa: E402
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+st.set_page_config(page_title="4site · Revisa un local antes de rentarlo", page_icon="📍",
+                   layout="wide" if st.session_state.get("lectura") is not None else "centered")
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(BASE, ".env"))
+    load_dotenv(os.path.join(os.path.dirname(BASE), ".env"))
+except Exception:
+    pass
+
+
+try:
+    _HAY_SECRETS = st.secrets.load_if_toml_exists()
+except Exception:
+    _HAY_SECRETS = False
+
+
+def cfg(nombre, defecto=""):
+    if _HAY_SECRETS:
+        try:
+            if nombre in st.secrets:
+                return str(st.secrets[nombre])
+        except Exception:
+            pass
+    return os.getenv(nombre, defecto)
+
+
+# ── Configuración de la oferta (editar en secrets, no en el código) ────────────
+PRECIO = cfg("PRECIO_REPORTE", "$299 MXN")
+PRECIO_VALOR = float(cfg("PRECIO_REPORTE_VALOR", "299") or 0)
+LINK_PAGO = cfg("STRIPE_LINK_REPORTE", "")
+UBICACIONES_INCLUIDAS = int(cfg("UBICACIONES_REPORTE", "3") or 3)
+CORREO = cfg("CORREO_CONTACTO", "hola@4site.mx")
+WHATSAPP = cfg("WHATSAPP_CONTACTO", "")  # ej. 5215512345678
+DEMO = cfg("FOURSITE_DEMO", "0") == "1"
+SHEET_ID = cfg("SHEET_ID", "107pcvu1mgINU5AqJhiHLeBMQF3U8FqNhDTxVvPqNSsg")
+
+fuente = FuenteGoogle(
+    api_key=cfg("GOOGLE_API_KEY"),
+    carpeta_fixtures=os.path.join(BASE, "tests", "fixtures") if (DEMO or cfg("FOURSITE_GRABAR") == "1") else None,
+    offline=DEMO,
+)
+accesos = Accesos(f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv" if SHEET_ID else "",
+                  archivo_usos=os.path.join(BASE, "codigos_usos.json"))
+meta = MedicionMeta(cfg("META_PIXEL_ID"), cfg("META_CAPI_TOKEN"), cfg("META_TEST_CODE"))
+
+
+@st.cache_resource
+def _pagos(clave: str, minimo: int, ubic: int, demo: bool):
+    return PagosStripe(clave, monto_minimo_centavos=minimo, ubicaciones=ubic, demo=demo)
+
+
+pagos = _pagos(cfg("STRIPE_RESTRICTED_KEY"), int(round(PRECIO_VALOR * 100)), UBICACIONES_INCLUIDAS, DEMO)
+
+ss = st.session_state
+ss.setdefault("giro", None)
+ss.setdefault("candidatos", None)
+ss.setdefault("ubicacion", None)
+ss.setdefault("lectura", None)
+ss.setdefault("codigo", "")
+ss.setdefault("plan", None)
+ss.setdefault("restantes", 0)
+ss.setdefault("locales_pagados", [])   # lecturas con reporte completo
+ss.setdefault("calculos", {})
+ss.setdefault("ev_vista", False)
+
+# ── Estilos mínimos (legibles en celular) ─────────────────────────────────────
+st.markdown("""
+<style>
+.block-container {padding-top: 1.4rem; max-width: 760px;}
+h1 {font-size: 1.85rem !important; line-height: 1.2 !important;}
+h2 {font-size: 1.3rem !important; margin-top: .6rem !important;}
+h3 {font-size: 1.08rem !important;}
+.fs-paso {font-size: .78rem; font-weight: 700; letter-spacing: .08em; color: #8A6420; text-transform: uppercase; margin-bottom: -.4rem;}
+.fs-veredicto {border-radius: 12px; padding: 16px 18px; margin: 6px 0 10px; border: 1.5px solid;}
+.fs-favorable {border-color:#1E7F4F; background:#F1F8F4;}
+.fs-reservas {border-color:#B26A00; background:#FFF8EC;}
+.fs-desfavorable {border-color:#B42318; background:#FEF3F2;}
+.fs-num {font-size: 2.3rem; font-weight: 800; line-height: 1;}
+.fs-chip {display:inline-block; font-size:.74rem; padding:2px 9px; border-radius:99px; background:#EEF2F7; margin:2px 4px 2px 0;}
+.fs-lock {border:1.5px dashed #C9B37E; border-radius:12px; padding:14px 16px; background:#FFFCF5;}
+.fs-tag-obs {color:#1E7F4F; font-weight:700; font-size:.72rem;}
+.fs-tag-est {color:#B26A00; font-weight:700; font-size:.72rem;}
+.fs-tag-int {color:#1F4FA3; font-weight:700; font-size:.72rem;}
+.fs-muted {color:#5C6B7A; font-size:.86rem;}
+</style>""", unsafe_allow_html=True)
+
+NIVEL_TXT = {"favorable": "Favorable", "reservas": "Con reservas", "desfavorable": "Desfavorable"}
+MENSAJES_ERROR = {
+    "sin_clave": "El servicio no está configurado (falta la clave de Google Maps). Si eres el administrador, revisa los *secrets*.",
+    "red": "No pudimos conectarnos con Google Maps. Revisa tu conexión e intenta de nuevo en un minuto.",
+    "cuota": "Google Maps está recibiendo demasiadas consultas en este momento. Intenta de nuevo en unos minutos.",
+    "rechazado": "Google Maps rechazó la consulta. Intenta de nuevo; si sigue pasando, escríbenos.",
+    "offline": ("Modo demostración: solo hay datos grabados para las 3 direcciones de ejemplo, en su punto original y con "
+                "área de 300 o 500 m. Si moviste el punto en el mapa o elegiste 800 m o 1 km, vuelve a buscar la dirección "
+                "sin dar clic en el mapa."),
+    "fuera_de_mexico": "Esas coordenadas están fuera de México. Por ahora 4site solo cubre ubicaciones en México.",
+}
+
+
+def tiene_pago() -> bool:
+    return bool(ss.plan) and ss.restantes > 0
+
+
+def contacto_link(asunto: str) -> str:
+    if WHATSAPP:
+        from urllib.parse import quote
+        return f"https://wa.me/{WHATSAPP}?text={quote(asunto)}"
+    from urllib.parse import quote
+    return f"mailto:{CORREO}?subject={quote(asunto)}"
+
+
+def _distancia_m(lat1, lng1, lat2, lng2) -> float:
+    import math
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lng2 - lng1) / 2) ** 2
+    return 2 * 6_371_000 * math.asin(math.sqrt(a))
+
+
+def ubicacion_del_punto(ub: Ubicacion, lat: float, lng: float) -> Ubicacion:
+    """Ubicación del punto marcado en el mapa. Si se movió poco, conserva la dirección escrita."""
+    import dataclasses
+    if _distancia_m(ub.lat, ub.lng, lat, lng) < 15:
+        return dataclasses.replace(ub, lat=lat, lng=lng, precision="exacta")
+    try:
+        nueva = fuente.geocodificar_inversa(lat, lng)
+        return dataclasses.replace(nueva, lat=lat, lng=lng, precision="exacta")
+    except ErrorDatos:
+        # Sin dirección para el punto: lo analizamos igual y lo decimos
+        return dataclasses.replace(ub, lat=lat, lng=lng, precision="exacta",
+                                   direccion=f"Punto marcado en el mapa ({lat:.5f}, {lng:.5f}), cerca de {ub.direccion}")
+
+
+RADIOS = {300: "300 m · unas 4 cuadras", 500: "500 m · unos 6 min a pie",
+          800: "800 m · unos 10 min a pie", 1000: "1 km · unos 12 min a pie o 3 en auto"}
+
+
+@st.cache_data(show_spinner=False, ttl=60 * 60 * 6)
+def _consultar_lugares(giro_key: str, lat: float, lng: float, r_comp: int, r_atr: int, demo: bool):
+    comp = fuente.competidores(lat, lng, giro_key, radio_m=r_comp)
+    avisos = []
+    try:
+        atr = fuente.atractores(lat, lng, radio_m=r_atr)
+        atr_l, atr_tope = atr.lugares, atr.tope_alcanzado
+    except ErrorDatos:
+        atr_l, atr_tope = None, False
+        avisos.append("No pudimos consultar escuelas, transporte y otros lugares cercanos.")
+    return ([asdict(x) for x in comp.lugares], comp.tope_alcanzado,
+            None if atr_l is None else [asdict(x) for x in atr_l], atr_tope, avisos)
+
+
+def correr_analisis(giro_key: str, ub: Ubicacion, radio: int = 500, uid: str = ""):
+    """El índice usa siempre competencia a 600 m y atractores a 500 m; la vista usa el radio elegido."""
+    comp, comp_tope, atr, atr_tope, avisos = _consultar_lugares(giro_key, ub.lat, ub.lng, max(600, radio),
+                                                                max(500, radio), DEMO)
+    comp = [Lugar(**c) for c in comp]
+    atr = None if atr is None else [Lugar(**a) for a in atr]
+    lec = analizar(giro_key, ub, [c for c in comp if c.distancia_m <= 600], comp_tope,
+                   None if atr is None else [a for a in atr if a.distancia_m <= 500], atr_tope, avisos)
+    lec.competidores_todos, lec.atractores_todos = comp, (atr or [])
+    lec.radio, lec.uid = radio, uid or uuid.uuid4().hex[:10]
+    lec.radio_datos = max(600, radio)   # hasta dónde tenemos competidores y atractores
+    try:
+        lec.demografia = inegi.consultar(ub.lat, ub.lng, radio)
+        if lec.demografia is not None and not lec.demografia.vacio:
+            lec.fuentes.append((f"Personas, hogares, edades y viviendas a {radio} m", "INEGI, Censo 2020 por manzana", "2020", "Observado"))
+            if lec.demografia.poblacion_2026:
+                lec.fuentes.append(("Población estimada 2026", "Censo 2020 × crecimiento del estado (CONAPO 2023)", "2026", "Estimado"))
+    except Exception:
+        lec.demografia = None  # sin datos INEGI la lectura sigue completa
+    return lec
+
+
+# ── Regreso desde Stripe ──────────────────────────────────────────────────────
+qp = st.query_params
+sid = qp.get("session_id", "")
+if qp.get("pago") == "ok" and not ss.get("_compra_registrada"):
+    ss["_compra_registrada"] = True
+    # event_id = sesión de Stripe: Meta no cuenta doble si el Pixel también la envía
+    meta.evento("Purchase", valor=PRECIO_VALOR, contenido="reporte_ubicacion", event_id=sid or None)
+if qp.get("pago") == "ok" and sid and ss.codigo != f"STRIPE:{sid}":
+    rp = pagos.verificar(sid)
+    if rp["ok"]:
+        ss.codigo, ss.plan, ss.restantes = rp["codigo"], rp["plan"], rp["restantes"]
+        st.success(f"**{rp['mensaje']}** Ya puedes analizar tus locales. Guarda el enlace de esta página: con él "
+                   "vuelves a tu reporte aunque cierres el navegador. También te llega un código por correo.")
+    else:
+        st.warning(rp["mensaje"] + " Si ya tienes tu código, escríbelo en **¿Ya tienes un código de compra?**")
+elif qp.get("pago") == "ok" and not sid and not tiene_pago():
+    st.success("**¡Gracias por tu compra!** Tu código llega a tu correo en 1–2 minutos (revisa también *spam* o "
+               "*promociones*). Escríbelo abajo en **¿Ya tienes un código?** para desbloquear tu reporte.")
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ENCABEZADO
+# ══════════════════════════════════════════════════════════════════════════════
+SOCIOS = socios_mod.cargar(cfg("SOCIOS_JSON"), DEMO)
+if qp.get("socio", "").lower() in SOCIOS:
+    ss.socio_clave = qp.get("socio").lower()
+SOCIO = SOCIOS.get(ss.get("socio_clave", ""))
+MODO_SOCIO = SOCIO is not None and ss.codigo == f"SOCIO:{SOCIO.clave}"
+
+c_logo, c_tag = st.columns([1, 2.4])
+with c_logo:
+    logo = (SOCIO.logo_ruta if SOCIO else None) or os.path.join(BASE, "assets", "logo_4site.png")
+    if SOCIO and SOCIO.logo.startswith("http"):
+        logo = SOCIO.logo
+    if logo and (logo.startswith("http") or os.path.exists(logo)):
+        st.image(logo, width=190 if SOCIO else 130)
+with c_tag:
+    st.markdown("<div style='text-align:right; font-style:italic; color:#8A6420; padding-top:14px;'>"
+                + (f"{SOCIO.nombre} · análisis con tecnología 4site" if SOCIO else "Don't guess. Foresee.")
+                + "</div>", unsafe_allow_html=True)
+
+if DEMO and ss.lectura is None:
+    st.info("**Modo demostración.** Usa datos grabados el 24/11/2026. Direcciones disponibles (giro Cafetería, "
+            "o Farmacia para la de Oaxaca):  \n• Av. Miguel Hidalgo Pte 300, Centro, Toluca, Estado de Mexico  \n"
+            "• Calle Jesus Carranza 200, Moderna de la Cruz, Toluca, Estado de Mexico  \n"
+            "• Calle Hidalgo 5, Centro, Santiago Pinotepa Nacional, Oaxaca  \nCódigo de prueba: REPORTE-TEST"
+            + ("  \nSocio de prueba: abre `?socio=inmobiliaria-demo` y usa el código SOCIO-DEMO-2026" if SOCIOS else ""))
+
+if ss.lectura is None and MODO_SOCIO:
+    st.title(f"Análisis de ubicación · {SOCIO.nombre}")
+    st.markdown(f"Plan {SOCIO.plan}: te quedan **{ss.restantes}** reporte(s) este mes. Analiza los locales de tu "
+                "cliente (cualquier giro) y descarga el PDF con tu logo.")
+elif ss.lectura is None and tiene_pago():
+    st.title("Analiza tu siguiente local")
+    st.markdown(f"Tu reporte completo está activo: te quedan **{ss.restantes}** ubicación(es). Cada local que "
+                "analices se agrega a tu PDF con una comparación lado a lado.")
+elif ss.lectura is None and SOCIO:
+    st.title(f"Análisis de ubicación · {SOCIO.nombre}")
+    st.markdown("Escribe tu código de acceso para empezar.")
+elif ss.lectura is None:
+    st.title("¿Vas a abrir o mover un negocio? Revisa la zona antes de firmar.")
+    st.markdown(
+        "**Valida un local**, descubre **qué negocio conviene** en un punto o encuentra **las zonas con más "
+        "oportunidad** para tu giro. Verás tu competencia, qué atrae gente, quién vive cerca, los riesgos y qué "
+        "revisar en tu visita. La primera consulta es **gratis** y no pide registro.")
+    muestra = os.path.join(BASE, "assets", "reporte_muestra_4site.pdf")
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("<span class='fs-muted'>✓ Google Maps e INEGI (Censo y DENUE)<br>✓ Explicado sin tecnicismos<br>"
+                    "✓ Para negocios en México</span>", unsafe_allow_html=True)
+    with c2:
+        if os.path.exists(muestra):
+            with open(muestra, "rb") as f:
+                st.download_button("Ver un reporte de ejemplo (PDF)", f.read(), "reporte_muestra_4site.pdf",
+                                   "application/pdf", use_container_width=True)
+
+titulo_codigo = "Código de acceso del socio" if SOCIO else "¿Ya tienes un código de compra?"
+with st.expander(titulo_codigo, expanded=(bool(qp.get("pago") == "ok") or bool(SOCIO)) and not tiene_pago()):
+    cc1, cc2 = st.columns([3, 1])
+    with cc1:
+        cod = st.text_input("Código", value="" if ss.codigo.startswith(("STRIPE:", "SOCIO:")) else ss.codigo,
+                            placeholder="Ej. 4SITE-299-AB12C", label_visibility="collapsed")
+    with cc2:
+        if st.button("Activar", use_container_width=True):
+            if SOCIO and cod.strip().upper() == SOCIO.codigo.upper():
+                quedan = socios_mod.restantes(SOCIO)
+                if quedan:
+                    ss.codigo, ss.plan, ss.restantes = f"SOCIO:{SOCIO.clave}", "socio", quedan
+                    st.rerun()
+                else:
+                    st.error(f"Ya usaste los {SOCIO.cupo_mensual} reportes de este mes. Escríbenos para ampliar tu plan.")
+            else:
+                r = accesos.validar(cod)
+                if r["ok"]:
+                    ss.codigo, ss.plan, ss.restantes = cod.strip().upper(), r["plan"], r["restantes"]
+                    st.success(r["mensaje"])
+                else:
+                    st.error(r["mensaje"])
+    if tiene_pago():
+        st.caption(f"Reporte completo activo · te quedan {ss.restantes} " + ("reporte(s) este mes." if MODO_SOCIO
+                                                                             else "ubicación(es)."))
+
+MODOS = {
+    "validar": ("✅ Validar mi idea", "Ya tengo el giro y el local. ¿Funcionaría ahí?"),
+    "recomendar": ("💡 ¿Qué negocio pongo aquí?", "Tengo el local, no el giro. Comparamos 15 giros en ese punto."),
+    "zonas": ("🗺️ ¿Dónde abrir o reubicarme?", "Tengo el giro y busco zona, o voy a cerrar y quiero moverme."),
+}
+RADIOS_BUSQUEDA = {2000: "2 km a la redonda", 3000: "3 km a la redonda", 5000: "5 km a la redonda"}
+if qp.get("modo") in MODOS and not ss.get("modo"):
+    ss.modo = qp.get("modo")
+ss.setdefault("modo", None)
+ss.setdefault("res_giros", None)
+ss.setdefault("res_zonas", None)
+
+
+def ejecutar_analisis(giro_key: str, ub: Ubicacion, radio: int, punto=None, ub_original: Ubicacion | None = None):
+    """Analiza un punto con Google + INEGI, descuenta la ubicación si hay pago y abre el tablero."""
+    try:
+        with st.status("Revisando la ubicación…", expanded=True) as stt:
+            if DEMO and radio > 500:
+                raise ErrorDatos("offline", "radio no grabado")
+            base = ub_original or ub
+            if punto and DEMO and _distancia_m(base.lat, base.lng, *punto) <= 200:
+                st.write("Demostración: usamos el punto grabado de esta dirección.")
+                ub = base
+            elif punto:
+                st.write("Ubicando el punto que marcaste…")
+                ub = ubicacion_del_punto(base, *punto)
+            st.write("Buscando negocios de tu giro alrededor…")
+            lec = correr_analisis(giro_key, ub, radio)
+            st.write("Revisando qué hay cerca que atraiga clientes…")
+            st.write("Preparando tu tablero…")
+            stt.update(label="Listo", state="complete")
+        ss.giro = giro_key
+        ss.lectura = lec
+        if tiene_pago():
+            if MODO_SOCIO:
+                socios_mod.registrar_uso(SOCIO)
+            else:
+                (pagos.consumir if PagosStripe.es_codigo(ss.codigo) else accesos.consumir)(ss.codigo)
+            ss.restantes -= 1
+            ss.locales_pagados.append(lec)
+        if not ss.ev_vista:
+            meta.evento("ViewContent", contenido=f"lectura:{giro_key}")
+            ss.ev_vista = True
+        st.rerun()
+    except ErrorDatos as e:
+        st.error(MENSAJES_ERROR.get(e.tipo, "No pudimos completar el análisis.")
+                 + " No te mostramos un resultado incompleto para no confundirte."
+                 + (" No se descontó ninguna ubicación de tu código." if tiene_pago() else ""))
+
+
+def punto_sin_google(ub: Ubicacion, punto) -> Ubicacion:
+    """Para los modos con datos de INEGI no hace falta la dirección del punto: solo sus coordenadas."""
+    import dataclasses
+    if not punto:
+        return ub
+    return dataclasses.replace(ub, lat=punto[0], lng=punto[1], precision="exacta",
+                               direccion=f"Punto marcado ({punto[0]:.5f}, {punto[1]:.5f}) cerca de {ub.direccion}")
+
+
+def mostrar_giros(ub: Ubicacion, res: dict):
+    st.markdown("<div class='fs-paso' style='margin-top:1.2rem'>Resultado</div>", unsafe_allow_html=True)
+    st.subheader("Qué negocio conviene en este punto")
+    st.markdown(f"A {res['radio']} m viven unas **{res['poblacion']:,} personas** (Censo 2020). Para cada giro "
+                f"comparamos cuántas personas hay por cada negocio aquí contra el promedio de "
+                f"**{res['municipio'] or 'tu municipio'}**. Más personas por negocio = menos competido.")
+    ic = res.get("intensidad_comercial")
+    if ic and ic >= 2:
+        st.info(f"**Zona comercial o de paso.** Aquí hay {ic:.0f} veces más negocios por habitante que en el promedio "
+                "del municipio: la gente viene de fuera a comprar o a trabajar. Por eso casi todos los giros salen "
+                "\"competidos\" contra los vecinos. Usa el orden de la lista (de menos a más competido) y valida el "
+                "que te interese: ahí sí contamos lo que atrae gente.")
+    elif res["poblacion"] < 1500:
+        st.warning("Aquí vive poca gente. Si el punto está en una zona de oficinas, comercios o paso, la demanda depende "
+                   "de quien trabaja o pasa por ahí, y esta comparación se queda corta.")
+    bloqueado = bool(ss.locales_pagados) and not MODO_SOCIO
+
+    def fila(f, i):
+        with st.container(border=True):
+            c1, c2, c3 = st.columns([2.2, 2.2, 1.3])
+            with c1:
+                st.markdown(f"**{i}. {f['nombre']}**  \n<span style='color:{f['color']};font-weight:800'>● Oportunidad "
+                            f"{f['nivel'].lower()}</span>", unsafe_allow_html=True)
+            with c2:
+                aqui = f"{f['hab_por_negocio']:,}" if f["hab_por_negocio"] else "sin competidores"
+                mun = f"{f['hab_por_negocio_mun']:,}" if f["hab_por_negocio_mun"] else "—"
+                st.markdown(f"<span class='fs-muted'>{f['n']} competidor(es) a {res['radio']} m<br>Personas por negocio: "
+                            f"<b>{aqui}</b> · municipio {mun}</span>", unsafe_allow_html=True)
+            with c3:
+                dis = bloqueado and f["giro"] != ss.locales_pagados[0].giro_key
+                if st.button("Validar aquí", key=f"val_{f['giro']}", use_container_width=True, disabled=dis,
+                             help="Análisis completo de este giro en este punto (competencia en Google Maps, "
+                                  "atractores, población). Usa tu ubicación gratis o una de tu reporte."):
+                    ejecutar_analisis(f["giro"], ub, res["radio"])
+
+    for i, f in enumerate(res["giros"][:6]):
+        fila(f, i + 1)
+    with st.expander(f"Ver los otros {len(res['giros']) - 6} giros"):
+        for i, f in enumerate(res["giros"][6:]):
+            fila(f, i + 7)
+    with st.expander("¿Cómo se calcula y qué tan confiable es?"):
+        st.markdown("**Personas por negocio** = gente que vive a la redonda (INEGI, Censo 2020 por manzana) ÷ negocios "
+                    "de ese giro registrados en el DENUE de INEGI (11/2026); si no hay ninguno, contamos 1 para no "
+                    "exagerar. Lo comparamos con el mismo número en todo tu "
+                    "municipio: **Alta** si aquí hay al menos 40% más personas por negocio, **Baja** si hay 20% menos.  \n"
+                    "No mide gente de paso ni a quien trabaja en la zona, y el DENUE puede tener negocios cerrados o "
+                    "faltar los muy nuevos. Úsalo para elegir qué giros revisar a fondo, no para decidir solo con esto.")
+        st.caption("OBSERVADO: población y negocios registrados. INTERPRETACIÓN: la comparación y los niveles.")
+
+
+def mostrar_zonas(ub: Ubicacion, res: dict):
+    st.markdown("<div class='fs-paso' style='margin-top:1.2rem'>Resultado</div>", unsafe_allow_html=True)
+    st.subheader(f"Zonas con más oportunidad para {res['giro_nombre'].lower()}")
+    if not res["zonas"]:
+        st.warning("No encontramos zonas con suficiente población urbana en esa área. Prueba con un área más grande o "
+                   "con otra ciudad.")
+        return
+    mun = res["hab_por_negocio_mun"]
+    st.markdown(f"Revisamos {res['evaluadas']} puntos con al menos 2,000 vecinos a {res['captacion']} m. En "
+                f"**{res['municipio'] or 'tu municipio'}** hay en promedio **{mun:,} personas por cada negocio** de tu giro"
+                if mun else f"Revisamos {res['evaluadas']} puntos con al menos 2,000 vecinos.")
+    visibles = len(res["zonas"]) if tiene_pago() else 3
+    components.html(tablero.mapa_zonas_html(ub.lat, ub.lng, res, visibles), height=430)
+    for i, z in enumerate(res["zonas"][:visibles]):
+        with st.container(border=True):
+            c1, c2, c3 = st.columns([2.2, 2.4, 1.3])
+            with c1:
+                st.markdown(f"**Zona {i + 1}**  \n<span style='color:{z['color']};font-weight:800'>● Oportunidad "
+                            f"{z['nivel'].lower()}</span> <span class='fs-muted'>· a {z['dist_centro'] / 1000:.1f} km del "
+                            f"centro</span>", unsafe_allow_html=True)
+            with c2:
+                hpn = f"{z['hab_por_negocio']:,} personas por negocio" if z["hab_por_negocio"] else "sin competidores registrados"
+                st.markdown(f"<span class='fs-muted'>{z['poblacion']:,} vecinos · {z['competidores']} competidor(es)<br>"
+                            f"{hpn}{' · NSE ' + z['nse'] if z['nse'] else ''}</span>", unsafe_allow_html=True)
+            with c3:
+                if st.button("Analizar esta zona", key=f"zona_{i}", use_container_width=True,
+                             help="Abre el tablero completo en el centro de esta zona. Después puedes mover el punto."):
+                    ejecutar_analisis(res["giro"], ub, 500, punto=(z["lat"], z["lng"]), ub_original=ub)
+    if len(res["zonas"]) > visibles:
+        st.info(f"🔒 {len(res['zonas']) - visibles} zonas más con el reporte completo ({PRECIO}).")
+    with st.expander("¿Cómo se calcula?"):
+        st.markdown(f"Dividimos el área en puntos cada 350 m. Para cada punto contamos la gente que vive a "
+                    f"{res['captacion']} m (INEGI, Censo 2020) y los negocios de tu giro registrados en el DENUE (INEGI, "
+                    "11/2026). Ordenamos por **personas por negocio** comparado con el promedio del municipio y dejamos "
+                    "solo zonas separadas al menos 1 km. El NSE es estimado con la regla AMAI (aproximado).  \n"
+                    "No mide gente de paso ni rentas. Es para saber **dónde buscar local**; después valida cada local.")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# INICIO: ¿QUÉ NECESITAS? → GIRO → UBICACIÓN
+# ══════════════════════════════════════════════════════════════════════════════
+if ss.lectura is None:
+    if not ss.modo:
+        st.markdown("<div class='fs-paso' style='margin-top:.6rem'>¿Qué necesitas?</div>", unsafe_allow_html=True)
+        st.write("")
+        for k, (t, d) in MODOS.items():
+            with st.container(border=True):
+                c1, c2 = st.columns([3, 1.1])
+                with c1:
+                    st.markdown(f"**{t}**  \n<span class='fs-muted'>{d}</span>", unsafe_allow_html=True)
+                with c2:
+                    if st.button("Empezar", key=f"modo_{k}", use_container_width=True,
+                                 type="primary" if k == "validar" else "secondary"):
+                        ss.modo = k
+                        st.rerun()
+        st.stop()
+
+    t_modo, d_modo = MODOS[ss.modo]
+    cm1, cm2 = st.columns([3, 1])
+    with cm1:
+        st.markdown(f"**{t_modo}**  \n<span class='fs-muted'>{d_modo}</span>", unsafe_allow_html=True)
+    with cm2:
+        if st.button("Cambiar", use_container_width=True, help="Volver a elegir qué necesitas"):
+            ss.modo, ss.candidatos, ss.res_giros, ss.res_zonas = None, None, None, None
+            st.rerun()
+
+    pide_giro = ss.modo in ("validar", "zonas")
+    total_pasos = 2 if pide_giro else 1
+    if pide_giro:
+        st.markdown("<div class='fs-paso'>Paso 1 de 2</div>", unsafe_allow_html=True)
+        st.subheader("¿Qué negocio quieres abrir?" if ss.modo == "validar" else "¿Qué negocio quieres abrir o mover?")
+        opciones = list(GIROS.keys())
+        if "giro_sel" not in ss:
+            ss.giro_sel = ss.giro
+        bloqueado = bool(ss.locales_pagados) and not MODO_SOCIO   # el socio analiza cualquier giro
+        if bloqueado:
+            ss.giro_sel = ss.locales_pagados[0].giro_key
+        giro = st.selectbox("Giro", opciones, index=None, key="giro_sel", disabled=bloqueado,
+                            format_func=lambda k: GIROS[k]["nombre"], placeholder="Elige tu giro",
+                            label_visibility="collapsed")
+        if bloqueado:
+            st.caption("Tu reporte compara locales del mismo giro. Para otro giro necesitas un código nuevo.")
+        else:
+            st.caption("¿No aparece tu giro? Elige el más parecido o "
+                       f"[escríbenos]({contacto_link('Mi giro no aparece en 4site')}) y lo revisamos.")
+        if giro:
+            ss.giro = giro
+            st.markdown(f"<span class='fs-muted'>{MODO_EXPLICACION[GIROS[giro]['modo']]}</span>", unsafe_allow_html=True)
+
+    st.markdown(f"<div class='fs-paso' style='margin-top:1rem'>Paso {total_pasos} de {total_pasos}</div>",
+                unsafe_allow_html=True)
+    st.subheader("¿En qué ciudad, colonia o calle buscas?" if ss.modo == "zonas" else "¿Dónde está el local?")
+    with st.form("buscar"):
+        texto = st.text_input("Dirección", placeholder=("Colonia y ciudad, o una calle de referencia" if ss.modo == "zonas"
+                                                        else "Calle y número, colonia, ciudad"),
+                              help="También puedes pegar un enlace de Google Maps o coordenadas (19.4326, -99.1332).",
+                              label_visibility="collapsed")
+        st.caption("Mientras más completa la dirección, más preciso el resultado. También puedes pegar un enlace "
+                   "de Google Maps.")
+        buscar = st.form_submit_button("Buscar dirección", type="primary", use_container_width=True)
+    if buscar:
+        ss.candidatos, ss.ubicacion, ss.res_giros, ss.res_zonas = None, None, None, None
+        if pide_giro and not ss.giro:
+            st.warning("Primero elige qué negocio quieres abrir (paso 1).")
+        elif len((texto or "").strip()) < 6:
+            st.warning("Escribe la dirección: calle y número, colonia y ciudad.")
+        else:
+            try:
+                with st.spinner("Buscando la dirección…"):
+                    coords = extraer_coordenadas(texto)
+                    if coords:
+                        ss.candidatos = [fuente.geocodificar_inversa(*coords)]
+                    else:
+                        ss.candidatos = fuente.geocodificar(texto)
+                if not ss.candidatos:
+                    st.error("No encontramos esa dirección. Prueba con calle, número, colonia y ciudad "
+                             "(ej. *Av. Juárez 120, Centro, Toluca*) o pega el enlace de Google Maps.")
+                    ss.candidatos = None
+            except ErrorDatos as e:
+                st.error(MENSAJES_ERROR.get(e.tipo, "Algo falló al buscar la dirección. Intenta de nuevo."))
+
+    if ss.candidatos:
+        cand = [c for c in ss.candidatos if c.pais in ("MX", "")]
+        if not cand:
+            st.error("Esa dirección está fuera de México. Por ahora 4site solo cubre ubicaciones en México.")
+            st.stop()
+        if len(cand) > 1:
+            idx = st.radio("Encontramos varias coincidencias. ¿Cuál es?", range(len(cand)),
+                           format_func=lambda i: cand[i].direccion)
+        else:
+            idx = 0
+        ub = cand[idx]
+        clave_pt = f"pt_{ub.lat:.6f}_{ub.lng:.6f}"
+        if ss.get("pt_clave") != clave_pt:      # nueva dirección: el punto vuelve al de la búsqueda
+            ss.pt_clave, ss.punto = clave_pt, None
+        general = ub.precision == "general" and ss.modo != "zonas"
+        if general:
+            st.warning(f"Solo encontramos \"{ub.direccion}\", sin calle. **Da clic en el mapa justo donde está "
+                       "el local** (acércate con + hasta ver las calles).")
+        else:
+            st.markdown(f"**Encontramos:** {ub.direccion}")
+            st.caption("**Da clic en el mapa** para mover el centro de la búsqueda." if ss.modo == "zonas" else
+                       "**Da clic en el mapa sobre el local exacto** si el punto no está bien. Analizamos el punto "
+                       "marcado, no solo la dirección escrita.")
+        if ss.modo == "zonas":
+            radio = st.radio("¿Qué tan lejos buscamos?", list(RADIOS_BUSQUEDA), index=1,
+                             format_func=lambda r: RADIOS_BUSQUEDA[r], horizontal=True, key="radio_busqueda")
+        else:
+            radio = st.radio("Área de estudio", list(RADIOS), index=list(RADIOS).index(ss.get("radio", 500)),
+                             format_func=lambda r: RADIOS[r], horizontal=True, key="radio_previo",
+                             help="Cambia lo que ves en el mapa, la competencia, lo que atrae gente y quién vive "
+                                  "alrededor. El Índice 4site se calcula siempre igual para poder comparar locales.")
+            ss.radio = radio
+        if DEMO and ss.modo == "validar":
+            st.caption("Modo demostración: analiza sin mover el punto y con 300 o 500 m (solo eso está grabado).")
+        lat_p, lng_p = ss.punto or (ub.lat, ub.lng)
+        m = folium.Map(location=[lat_p, lng_p], zoom_start=13 if (general and not ss.punto) else 16,
+                       tiles=None, control_scale=True)
+        folium.TileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+                         attr="Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap", name="Calles",
+                         max_zoom=19).add_to(m)
+        if not (general and not ss.punto):
+            d = radio * 1.15 / 111_000
+            dl = d / max(0.2, __import__("math").cos(__import__("math").radians(lat_p)))
+            m.fit_bounds([[lat_p - d, lng_p - dl], [lat_p + d, lng_p + dl]])
+        folium.Circle([lat_p, lng_p], radius=radio, color="#2A6FDB", weight=1.5, fill=True, fill_opacity=.06,
+                      dash_array="6 6", tooltip="Área de búsqueda" if ss.modo == "zonas" else
+                      f"Área de estudio: {RADIOS[radio]}").add_to(m)
+        if not (general and not ss.punto):
+            folium.Marker([lat_p, lng_p], tooltip="Centro de la búsqueda" if ss.modo == "zonas" else "Tu local",
+                          icon=folium.Icon(color="darkblue", icon="star")).add_to(m)
+        salida = st_folium(m, height=380, use_container_width=True, returned_objects=["last_clicked"],
+                           key=f"mapa_{clave_pt}_{ss.modo}")
+        clic = (salida or {}).get("last_clicked")
+        if clic and (round(clic["lat"], 6), round(clic["lng"], 6)) != tuple(round(v, 6) for v in (ss.punto or (0, 0))):
+            ss.punto = (clic["lat"], clic["lng"])
+            ss.res_giros, ss.res_zonas = None, None
+            st.rerun()
+        if ss.punto:
+            movido = _distancia_m(ub.lat, ub.lng, *ss.punto)
+            st.caption(f"📍 Punto marcado: {ss.punto[0]:.5f}, {ss.punto[1]:.5f}"
+                       + (f" · a {movido:,.0f} m de la dirección escrita" if not general else ""))
+        elif ub.precision == "aproximada" and ss.modo != "zonas":
+            st.warning("Solo pudimos ubicar la zona, no el local exacto. Da clic en el mapa sobre el local.")
+        elif ub.precision == "calle" and ss.modo != "zonas":
+            st.caption("Ubicamos la calle; el punto puede variar unos metros. Ajústalo con un clic si hace falta.")
+        listo = bool(ss.punto) or not general
+
+        if ss.modo == "validar":
+            etiqueta = ("Analizar el punto marcado con reporte completo" if tiene_pago()
+                        else "Analizar el punto marcado gratis")
+            if st.button(etiqueta, type="primary", use_container_width=True, disabled=not listo):
+                ejecutar_analisis(ss.giro, ub, radio, punto=ss.punto)
+        elif ss.modo == "recomendar":
+            if st.button("Ver qué negocio conviene aquí (gratis)", type="primary", use_container_width=True,
+                         disabled=not listo):
+                p = punto_sin_google(ub, ss.punto)
+                with st.spinner("Comparando 15 giros con datos de INEGI…"):
+                    res = denue.oportunidad_giros(p.lat, p.lng, radio) if denue.disponible() else None
+                if res is None:
+                    st.error("Todavía no tenemos los datos de INEGI para este estado. Usa **Validar mi idea**.")
+                else:
+                    ss.res_giros = (p, res)
+            if ss.res_giros:
+                mostrar_giros(*ss.res_giros)
+        else:
+            if st.button("Buscar las mejores zonas (gratis)", type="primary", use_container_width=True,
+                         disabled=not ss.giro):
+                p = punto_sin_google(ub, ss.punto)
+                with st.spinner("Revisando cada zona con datos de INEGI…"):
+                    res = denue.zonas(ss.giro, p.lat, p.lng, radio) if denue.disponible() else None
+                if res is None:
+                    st.error("Todavía no tenemos los datos de INEGI para esta zona.")
+                else:
+                    ss.res_zonas = (p, res)
+            if ss.res_zonas:
+                mostrar_zonas(*ss.res_zonas)
+    st.stop()
+
+# ══════════════════════════════════════════════════════════════════════════════
+# RESULTADOS
+# ══════════════════════════════════════════════════════════════════════════════
+def vista(l, radio):
+    """Lectura recortada al radio elegido, con su demografía INEGI (se guarda para no recalcular)."""
+    v = vista_radio(l, radio)
+    cache = ss.setdefault("demo_cache", {})
+    if (l.uid, radio) not in cache:
+        try:
+            cache[(l.uid, radio)] = inegi.consultar(l.ubicacion.lat, l.ubicacion.lng, radio)
+        except Exception:
+            cache[(l.uid, radio)] = None
+    v.demografia = cache[(l.uid, radio)]
+    v.fuentes = [f for f in l.fuentes if not f[0].startswith("Personas, hogares")]
+    if v.demografia is not None and not v.demografia.vacio:
+        v.fuentes.append((f"Personas, hogares, edades y viviendas a {radio} m", "INEGI, Censo 2020 por manzana",
+                          "2020", "Observado"))
+    return v
+
+
+base = ss.lectura
+completo = any(l.uid == base.uid for l in ss.locales_pagados)
+g = GIROS[base.giro_key]
+
+st.markdown(db.CSS, unsafe_allow_html=True)
+etiqueta_plan = (f"{SOCIO.nombre} · plan {SOCIO.plan}" if MODO_SOCIO else "Reporte completo" if completo else "Vista gratis")
+st.markdown(db.encabezado(base, etiqueta_plan), unsafe_allow_html=True)
+cr1, cr2 = st.columns([1.3, 2])
+with cr1:
+    R = st.radio("Área de estudio", list(RADIOS), index=list(RADIOS).index(base.radio), horizontal=True,
+                 format_func=lambda r: f"{r} m" if r < 1000 else "1 km", key=f"radio_{base.uid}",
+                 help="Cambia el mapa, la competencia, lo que atrae gente y quién vive alrededor. El Índice 4site "
+                      "se calcula siempre a 300/600 m para que puedas comparar locales. No descuenta ubicaciones.")
+with cr2:
+    st.markdown(f"<div class='fs-muted' style='padding-top:30px'>{RADIOS[R]}. El índice no cambia con el radio.</div>",
+                unsafe_allow_html=True)
+if R != base.radio:
+    if R > getattr(base, "radio_datos", 600):
+        try:
+            with st.spinner(f"Consultando hasta {R} m…"):
+                nueva = correr_analisis(base.giro_key, base.ubicacion, R, uid=base.uid)
+            ss.lectura = nueva
+            ss.locales_pagados = [nueva if l.uid == base.uid else l for l in ss.locales_pagados]
+        except ErrorDatos as e:
+            st.error(MENSAJES_ERROR.get(e.tipo, "No pudimos ampliar el área.") + " Seguimos mostrando el área anterior.")
+            st.stop()
+    else:
+        base.radio = R
+    st.rerun()
+
+lec = vista(base, base.radio)
+VIS_COMP = len(lec.competidores) if completo else 3
+riesgos_vis = lec.riesgos if completo else lec.riesgos[:2]
+cb1, cb2 = st.columns([1, 3])
+with cb1:
+    if st.button("← Revisar otra ubicación", use_container_width=True):
+        ss.lectura, ss.candidatos = None, None
+        st.rerun()
+with cb2:
+    if not completo and not ss.locales_pagados and not SOCIO:
+        st.markdown(f"<div style='padding-top:6px' class='fs-muted'>Estás en la vista gratis. El reporte completo "
+                    f"({PRECIO}, hasta {UBICACIONES_INCLUIDAS} locales) desbloquea toda la competencia, todos los "
+                    "riesgos, la lista de visita y el PDF. <a href='#reporte'>Ver qué incluye ↓</a></div>",
+                    unsafe_allow_html=True)
+
+for a in lec.avisos:
+    st.warning(a)
+
+# ── Tablero en ventanas: cada una muestra el dato clave; "Ver qué significa" abre su interpretación ──
+neg = None
+if denue.disponible():
+    try:
+        neg = denue.negocios_zona(lec.ubicacion.lat, lec.ubicacion.lng, lec.radio, lec.giro_key)
+    except Exception:
+        neg = None
+neg_html, neg_res = tablero.negocios_ventana(neg, lec)
+VENTANAS = {v["clave"]: v for v in tablero.ventanas(lec, completo, VIS_COMP, neg_html, neg_res)}
+st.markdown(tablero.CSS, unsafe_allow_html=True)
+
+
+def _dialogo_calculo(v):
+    st.markdown(v["cuerpo"], unsafe_allow_html=True)
+    k = f"calc_{lec.uid}"
+    c1, c2 = st.columns(2)
+    with c1:
+        renta = st.number_input("Renta al mes que te piden ($)", min_value=0, step=500, value=15000, key=k + "r")
+        otros = st.number_input("Otros gastos al mes: sueldos, luz, agua… ($)", min_value=0, step=500, value=20000,
+                                key=k + "o")
+    with c2:
+        ticket = st.number_input("Lo que gasta cada cliente ($)", min_value=1, step=5, value=int(v["calc"]["ticket"]),
+                                 key=k + "t")
+        margen = st.number_input("Margen después del costo del producto (%)", min_value=5, max_value=90,
+                                 value=int(v["calc"]["margen"]), key=k + "m")
+    dias = st.select_slider("Días abiertos al mes", options=list(range(20, 31)), value=26, key=k + "d")
+    calc = calculadora(renta, otros, margen, ticket, dias)
+    cli = int(-(-calc["clientes_dia"] // 1))
+    pct = calc["renta_pct_ventas"]
+    col = "#1F9D57" if pct <= 10 else "#D98A1F" if pct <= 15 else "#E0524A"
+    juicio = "Cómoda." if pct <= 10 else "Aceptable, sin mucho margen." if pct <= 15 else "Pesada: busca menos renta o más ventas."
+    st.markdown(f"<div class='tb-res'><div class='db-h'>Tu resultado {db.tag('tuyo')}</div>"
+                f"<div class='n'>{cli:,} clientes al día</div><div class='db-note' style='font-size:.9rem;color:#34465C'>"
+                f"para cubrir renta y gastos: ventas de <b>${calc['ventas_mes']:,}</b> al mes.</div>"
+                f"<div class='db-li' style='margin-top:10px'><span class='i' style='color:{col}'>●</span><span>La renta sería "
+                f"el <b style='color:{col}'>{pct:.0f}%</b> de tus ventas. {juicio} Referencia común: que no pase de "
+                f"10–15%.</span></div><div class='db-li'><span class='i' style='color:#2A6FDB'>●</span><span>En tu visita: si "
+                f"abres 10 horas y entra 1 de cada 20 personas que pasan, deberían pasar unas <b>{round(cli / 10 / 2 * 20):,} "
+                f"personas cada 30 minutos</b> frente al local.</span></div></div>", unsafe_allow_html=True)
+    ss.calculos[lec.uid] = {**calc, "renta": renta, "otros": otros, "margen": margen, "ticket": ticket, "dias": dias}
+
+
+def abrir(clave):
+    v = VENTANAS.get(clave)
+    titulo = v["titulo"] if v else "Cómo leer el mapa"
+
+    def cuerpo():
+        if clave == "mapa":
+            st.markdown(tablero.interp_mapa(lec), unsafe_allow_html=True)
+        elif v.get("calc"):
+            _dialogo_calculo(v)
+        else:
+            st.markdown(v["cuerpo"], unsafe_allow_html=True)
+    st.dialog(titulo, width="large")(cuerpo)()
+
+
+def ventana(clave):
+    v = VENTANAS[clave]
+    st.markdown(tablero.ventana_html(v, boton=False), unsafe_allow_html=True)
+    if st.button("Ver qué significa →", key=f"ab_{clave}_{lec.uid}", use_container_width=True):
+        abrir(clave)
+
+
+col_mapa, col_ventanas = st.columns([1.15, 1], gap="small")
+with col_mapa:
+    components.html(db.mapa_html(lec, VIS_COMP), height=452)
+    if st.button("Cómo leer el mapa y tiempos a pie →", key=f"ab_mapa_{lec.uid}", use_container_width=True):
+        abrir("mapa")
+with col_ventanas:
+    for fila in (("diagnostico", "competencia"), ("atractores", "poblacion")):
+        a, b = st.columns(2, gap="small")
+        with a:
+            ventana(fila[0])
+        with b:
+            ventana(fila[1])
+resto = [k for k in VENTANAS if k not in ("diagnostico", "competencia", "atractores", "poblacion")]
+for i in range(0, len(resto), 4):
+    cols = st.columns(4, gap="small")
+    for c, k in zip(cols, resto[i:i + 4]):
+        with c:
+            ventana(k)
+
+# ── Comparación y reporte ──
+if len(ss.locales_pagados) >= 2:
+    st.markdown("<div class='db-sec'>Comparación</div>", unsafe_allow_html=True)
+    st.markdown(db.tabla_comparacion([vista(l, l.radio) for l in ss.locales_pagados]), unsafe_allow_html=True)
+
+st.markdown("<div id='reporte' class='db-sec'>Tu reporte</div>", unsafe_allow_html=True)
+if ss.locales_pagados:
+    calcs, fichas, marca = {}, {}, None
+    if MODO_SOCIO and completo:
+        st.markdown("**Ficha del local** (sale en el PDF con tu logo)")
+        fk = f"ficha_{lec.uid}"
+        f1, f2, f3 = st.columns(3)
+        with f1:
+            st.text_input("Cliente o prospecto", key=fk + "c", placeholder="Ej. Juan Pérez · Cafetería")
+            st.text_input("Asesor que lo prepara", key=fk + "a", value=ss.get("asesor_socio", ""))
+        with f2:
+            st.number_input("Renta mensual del local ($)", min_value=0, step=500, key=fk + "r")
+            st.number_input("Superficie (m²)", min_value=0, step=5, key=fk + "m")
+        with f3:
+            st.text_area("Notas para el cliente", key=fk + "n", height=122,
+                         placeholder="Ej. Incluye 2 cajones, mantenimiento $1,200, entrega en enero.")
+        ss.asesor_socio = ss.get(fk + "a", "")
+    for i, l in enumerate(ss.locales_pagados):
+        if l.uid in ss.calculos:
+            calcs[i] = ss.calculos[l.uid]
+        fk = f"ficha_{l.uid}"
+        fichas[i] = {"cliente": ss.get(fk + "c", ""), "asesor": ss.get(fk + "a", ""), "renta": ss.get(fk + "r", 0),
+                     "m2": ss.get(fk + "m", 0), "notas": ss.get(fk + "n", "")}
+    if MODO_SOCIO:
+        marca = {"nombre": SOCIO.nombre, "logo_ruta": SOCIO.logo_ruta, "color": SOCIO.color, "contacto": SOCIO.contacto}
+    pdf = generar_pdf([vista(l, l.radio) for l in ss.locales_pagados], calcs, marca=marca, fichas=fichas)
+    n = len(ss.locales_pagados)
+    st.download_button(f"Descargar reporte PDF ({n} ubicación{'es' if n > 1 else ''})", pdf,
+                       f"reporte_{'socio' if MODO_SOCIO else '4site'}_{lec.giro_key}.pdf", "application/pdf",
+                       type="primary", use_container_width=True)
+    if MODO_SOCIO:
+        st.caption(f"Te quedan **{ss.restantes}** reporte(s) este mes. Cada local que analices se agrega a este PDF; "
+                   "para otro cliente, empieza un reporte nuevo.")
+        if st.button("Empezar reporte nuevo (otro cliente)", use_container_width=True):
+            ss.locales_pagados, ss.lectura, ss.candidatos = [], None, None
+            st.rerun()
+    elif ss.restantes > 0:
+        st.info(f"Te quedan **{ss.restantes}** ubicación(es). Analiza otro local con el mismo giro y aparecerá una "
+                "comparación lado a lado.")
+    if not completo:
+        st.caption("Esta ubicación se analizó en modo gratis y no está en tu PDF. Vuelve a analizarla con tu código "
+                   "para incluirla.")
+elif SOCIO:
+    st.info(f"Escribe el código de acceso de {SOCIO.nombre} arriba para analizar con reporte completo y "
+            "descargar el PDF con tu logo.")
+else:
+    cpa, cpb = st.columns([1.4, 1], gap="large")
+    with cpa:
+        st.markdown(f"""
+<div class='fs-lock'>
+<b>Reporte completo · {PRECIO}</b> · pago único<br>
+<span style='font-size:.92rem'>
+✓ Hasta {UBICACIONES_INCLUIDAS} locales del mismo giro, con comparación lado a lado<br>
+✓ Toda la competencia en el mapa y en la lista, con calificación y reseñas<br>
+✓ Todos los riesgos detectados y cómo comprobarlos<br>
+✓ Lista completa para tu visita y preguntas para el dueño del local<br>
+✓ PDF para llevar a la visita o compartir con tu socio o familia
+</span><br>
+<span class='fs-muted'>Recibes tu código por correo en 1–2 minutos. No incluye pronóstico de ventas: te ayudamos a
+decidir con lo que sí se puede comprobar.</span>
+</div>""", unsafe_allow_html=True)
+    with cpb:
+        if LINK_PAGO:
+            st.link_button(f"Obtener reporte completo · {PRECIO}", LINK_PAGO, type="primary",
+                           use_container_width=True)
+        else:
+            st.link_button("Quiero el reporte completo", contacto_link("Quiero el reporte completo de 4site"),
+                           type="primary", use_container_width=True)
+        st.caption("¿Ya pagaste? Escribe tu código arriba en **¿Ya tienes un código de compra?**")
+
+st.divider()
+st.markdown("<span class='fs-muted'><b>Límites de este análisis.</b> " + " ".join(lec.limites) +
+            f"</span>", unsafe_allow_html=True)
+st.markdown(f"<span class='fs-muted'>¿Necesitas un estudio a la medida (varias zonas, demanda específica, "
+            f"presentación para inversionistas)? <a href='{contacto_link('Estudio a la medida 4site')}'>Escríbenos</a>."
+            f"</span>", unsafe_allow_html=True)

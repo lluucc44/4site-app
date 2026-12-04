@@ -1,0 +1,12 @@
+﻿{
+  "inmobiliaria-demo": {
+    "nombre": "Inmobiliaria Demo",
+    "codigo": "SOCIO-DEMO-2026",
+    "color": "#0E7C66",
+    "logo": "assets/socio_demo.png",
+    "contacto": "ventas@inmobiliaria-demo.mx",
+    "whatsapp": "",
+    "cupo_mensual": 40,
+    "plan": "Pro"
+  }
+}

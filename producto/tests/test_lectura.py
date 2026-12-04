@@ -1,0 +1,272 @@
+"""Pruebas sin conexión: lógica de lectura, calculadora, coordenadas, códigos y PDF."""
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from foursite.accesos import Accesos  # noqa: E402
+from foursite.analisis import analizar, calculadora, contexto_municipal  # noqa: E402
+from foursite.datos import ErrorDatos, FuenteGoogle, Lugar, Ubicacion, extraer_coordenadas, tipo_de_calle  # noqa: E402
+from foursite.giros import GIROS  # noqa: E402
+from foursite.reporte_pdf import generar_pdf  # noqa: E402
+
+UB = Ubicacion(19.2826, -99.6557, "Av. Benito Juárez 100, Centro, Toluca, Méx.", "exacta",
+               calle="Avenida Benito Juárez", colonia="Centro", municipio="Toluca", estado="México")
+
+
+def lugar(n, d, rating=4.2, res=50, cat="", dlat=0.001):
+    return Lugar(id=n, nombre=n, tipos=["cafe"], lat=UB.lat + dlat * d / 100, lng=UB.lng, distancia_m=d,
+                 calificacion=rating, resenas=res, categoria=cat)
+
+
+ATR_OK = [lugar(f"a{i}", 100 + i * 30, cat="escuela") for i in range(8)]
+
+
+def test_sin_competencia_paso_suma_maximo_y_avisa():
+    lec = analizar("comida_rapida", UB, [], False, ATR_OK)
+    assert lec.componentes[0].puntos == 40
+    assert any("300 m" in v for v in lec.ventajas)
+
+
+def test_cobertura_baja_no_premia_ausencia():
+    lec = analizar("comida_rapida", UB, [], False, [lugar("Parque", 200, cat="parque")])
+    assert lec.componentes[0].puntos <= 24
+    assert any("Cobertura limitada" in a for a in lec.avisos)
+    assert not any("No encontramos otro negocio" in v for v in lec.ventajas)
+
+
+def test_destino_sin_competencia_es_riesgo_no_ventaja():
+    lec = analizar("consultorio", UB, [], False, ATR_OK)
+    assert lec.componentes[0].puntos == 22
+    assert any("demanda" in r for r in lec.riesgos)
+
+
+def test_competidor_consolidado_cerca_resta_y_aparece_en_riesgos():
+    comp = [lugar("Café Fuerte", 90, 4.7, 1200)]
+    lec = analizar("cafeteria", UB, comp, False, [])
+    assert any("Café Fuerte" in r for r in lec.riesgos)
+    assert any("Café Fuerte" in r for r in lec.revisar)
+
+
+def test_indice_en_rango_y_niveles():
+    for giro in GIROS:
+        lec = analizar(giro, UB, [lugar(f"c{i}", 50 * i) for i in range(1, 12)], True,
+                       [lugar("Escuela", 120, cat="escuela"), lugar("Metro", 200, cat="transporte")])
+        assert 0 <= lec.indice <= 100
+        assert lec.nivel in ("favorable", "reservas", "desfavorable")
+        assert lec.ventajas and lec.riesgos and len(lec.revisar) >= 5
+
+
+def test_atractores_fallidos_se_avisan():
+    lec = analizar("farmacia", UB, [], False, None)
+    assert lec.componentes[1].puntos == 0
+    assert lec.avisos
+
+
+def test_calculadora():
+    r = calculadora(renta=15000, otros_fijos=20000, margen_pct=50, ticket=100, dias_mes=25)
+    assert r["ventas_mes"] == 70000
+    assert r["clientes_dia"] == 28.0
+
+
+def test_tipo_calle():
+    assert tipo_de_calle("Avenida Hidalgo") == "avenida"
+    assert tipo_de_calle("Calzada de Tlalpan") == "principal"
+    assert tipo_de_calle("Privada Las Rosas") == "local"
+    assert tipo_de_calle("") == "desconocida"
+
+
+def test_coordenadas():
+    assert extraer_coordenadas("19.4326, -99.1332") == (19.4326, -99.1332)
+    assert extraer_coordenadas("https://www.google.com/maps/place/X/@20.6736,-103.344,17z") == (20.6736, -103.344)
+    assert extraer_coordenadas("Av. Juárez 120 Toluca") is None
+    with pytest.raises(ErrorDatos):
+        extraer_coordenadas("40.7128, -74.0060")  # Nueva York
+
+
+def test_contexto_municipal():
+    cm = contexto_municipal(UB)
+    assert cm and "Toluca" in cm["alcance"]
+    assert contexto_municipal(Ubicacion(0, 0, "", "exacta", municipio="Inexistente", estado="")) is None
+
+
+def test_geocode_demasiado_general_se_marca():
+    data = {"status": "OK", "results": [{"formatted_address": "México", "types": ["country", "political"],
+                                         "geometry": {"location": {"lat": 23.6, "lng": -102.5},
+                                                      "location_type": "APPROXIMATE"},
+                                         "address_components": [{"long_name": "México", "short_name": "MX",
+                                                                 "types": ["country", "political"]}]}]}
+    assert FuenteGoogle._parsear_geocode(data)[0].precision == "general"
+
+
+def test_offline_sin_fixture_falla_claro(tmp_path):
+    f = FuenteGoogle("", str(tmp_path), offline=True)
+    with pytest.raises(ErrorDatos) as e:
+        f.geocodificar("cualquier cosa")
+    assert e.value.tipo == "offline"
+
+
+def test_codigos_prueba_y_consumo(tmp_path):
+    a = Accesos("", archivo_usos=str(tmp_path / "u.json"))
+    assert a.validar("REPORTE-TEST")["ok"]
+    assert not a.validar("NO-EXISTE")["ok"]
+    assert a._usos_maximos("4SITE-299-ABCD", "reporte") == 3
+
+
+def test_pdf_una_y_varias_ubicaciones():
+    comp = [lugar("Café ☕ & Té", 90, 4.7, 1200), lugar("Otro", 250)]
+    atr = [lugar("Escuela Primaria", 120, cat="escuela")]
+    l1 = analizar("cafeteria", UB, comp, False, atr)
+    l2 = analizar("cafeteria", UB, [], False, [])
+    calc = calculadora(15000, 20000, 60, 85)
+    pdf1 = generar_pdf([l1], {0: {**calc, "renta": 15000, "otros": 20000, "margen": 60, "ticket": 85, "dias": 26}})
+    pdf2 = generar_pdf([l1, l2], es_muestra=True)
+    assert pdf1[:4] == b"%PDF" and len(pdf1) > 5000
+    assert pdf2[:4] == b"%PDF" and len(pdf2) > len(pdf1)
+
+
+def test_dashboard_se_arma_sin_errores_y_escapa_html():
+    from foursite import dashboard as db
+    comp = [lugar("Café <b>X</b>", 80, 4.7, 900), lugar("Sin reseñas", 40, None, 0), lugar("Otro", 250, 3.5, 30)]
+    for atr in (ATR_OK, None):
+        lec = analizar("cafeteria", UB, comp, False, atr)
+        piezas = [db.encabezado(lec, "Vista gratis"), db.tarjeta_indice(lec), db.tarjeta_numeros(lec),
+                  db.tarjeta_veredicto(lec), db.tarjeta_competencia(lec, 3), db.grafica_distancias(lec),
+                  db.grafica_atractores(lec), db.grafica_fuerza(lec, 3), db.lectura_mapa(lec),
+                  db.mapa_html(lec, 3), db.tabla_comparacion([lec, lec])]
+        assert all("<b>X</b>" not in p for p in piezas[:-2])
+        assert all("\n    " not in p for p in piezas if not p.startswith("<!doctype"))
+    # los que tienen reseñas van primero en lista, mapa y gráfica
+    assert [c.nombre for c in db.ordenados(lec)][-1] == "Sin reseñas"
+    calc = calculadora(15000, 20000, 65, 85)
+    assert "$" in db.tarjeta_calculo(calc, 15000, 20000, 65)
+
+
+def test_demografia_inegi_en_tablero_y_pdf():
+    from foursite import dashboard as db, inegi
+    if not inegi.disponible():
+        pytest.skip("datos INEGI no instalados")
+    lec = analizar("cafeteria", UB, [lugar("C", 100)], False, ATR_OK)
+    for lat, lng in ((19.2433, -103.7250), (18.7, -104.6)):  # Colima centro y mar
+        lec.demografia = inegi.consultar(lat, lng, 500)
+        if lec.demografia is None:  # fuera de los estados instalados
+            assert db.tarjeta_demografia(lec, True) == ""
+            continue
+        for completo in (True, False):
+            h = db.tarjeta_demografia(lec, completo)
+            assert "Censo 2020" in h or "INEGI" in h
+        assert generar_pdf([lec], {})[:4] == b"%PDF"
+    lec.demografia = inegi.consultar(19.2433, -103.7250, 500)
+    assert lec.demografia.poblacion_2020 > 500 and lec.demografia.manzanas > 10
+    assert abs(sum(v or 0 for v in lec.demografia.edades.values()) - 100) < 2
+
+
+def test_nse_amai_aproximado():
+    from foursite import inegi
+    alto = {"TVIVPARHAB": 100, "TOTHOG": 100, "GRAPROES": 16, "VPH_INTER": 100, "VPH_AUTOM": 100, "VPH_EXCSA": 100,
+            "VPH_1DOR": 0, "VPH_2YMASD": 100, "POCUPADA": 200}
+    bajo = {"TVIVPARHAB": 100, "TOTHOG": 100, "GRAPROES": 4, "VPH_INTER": 5, "VPH_AUTOM": 5, "VPH_EXCSA": 80,
+            "VPH_1DOR": 90, "VPH_2YMASD": 10, "POCUPADA": 90}
+    pa, pb = inegi.puntos_amai_manzana(alto), inegi.puntos_amai_manzana(bajo)
+    assert pa > pb
+    assert inegi.nivel_amai(pa) in ("C+", "A/B") and inegi.nivel_amai(pb) in ("D", "E", "D+")
+    assert inegi.puntos_amai_manzana({"TVIVPARHAB": 0}) is None
+
+
+class _Resp:
+    def __init__(self, data, code=200):
+        self._d, self.status_code = data, code
+
+    def json(self):
+        return self._d
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+def test_stripe_desbloqueo_inmediato(monkeypatch):
+    from foursite import accesos as A
+    estado = {"usados": "0", "monto": 29900, "pagado": "paid"}
+    posts = []
+
+    def fake_get(url, **kw):
+        if url.endswith("cs_no"):
+            return _Resp({}, 404)
+        return _Resp({"payment_status": estado["pagado"], "currency": "mxn", "amount_total": estado["monto"],
+                      "payment_intent": {"id": "pi_1", "metadata": {A.PagosStripe.CAMPO_USOS: estado["usados"]}}})
+
+    def fake_post(url, data=None, **kw):
+        posts.append((url, data))
+        estado["usados"] = data[f"metadata[{A.PagosStripe.CAMPO_USOS}]"]
+        return _Resp({})
+    monkeypatch.setattr(A.requests, "get", fake_get)
+    monkeypatch.setattr(A.requests, "post", fake_post)
+    p = A.PagosStripe("rk_test_x", 29900, ubicaciones=3)
+    r = p.verificar("cs_ok")
+    assert r["ok"] and r["restantes"] == 3 and A.PagosStripe.es_codigo(r["codigo"])
+    for _ in range(3):
+        assert p.consumir(r["codigo"])
+    assert posts[-1][0].endswith("/payment_intents/pi_1")
+    assert not p.verificar("cs_ok")["ok"]                      # ya usó las 3 ubicaciones
+    estado.update(usados="0", monto=9900)
+    assert "no corresponde" in p.verificar("cs_ok")["mensaje"]  # enlace viejo de $99
+    estado.update(monto=29900, pagado="unpaid")
+    assert not p.verificar("cs_ok")["ok"]
+    assert not p.verificar("cs_no")["ok"] and not p.verificar("abc")["ok"]
+    assert "correo" in A.PagosStripe("", 29900).verificar("cs_x")["mensaje"]
+
+
+def test_socio_marca_y_ficha_en_pdf(tmp_path, monkeypatch):
+    from foursite import socios
+    sj = '{"inmo-x": {"nombre": "Inmo X", "codigo": "X-1", "cupo_mensual": 2, "logo": "assets/socio_demo.png"}}'
+    ss = socios.cargar(sj)
+    s = ss["inmo-x"]
+    monkeypatch.setattr(socios, "ARCHIVO_USOS", str(tmp_path / "u.json"))
+    assert socios.restantes(s) == 2
+    socios.registrar_uso(s)
+    assert socios.restantes(s) == 1
+    assert socios.cargar("no es json") == {}
+    lec = analizar("cafeteria", UB, [lugar("C", 100)], False, ATR_OK)
+    pdf = generar_pdf([lec], {}, marca={"nombre": s.nombre, "logo_ruta": s.logo_ruta, "contacto": "a@b.mx"},
+                      fichas={0: {"cliente": "Ana", "asesor": "Luis", "renta": 18000, "m2": 60, "notas": "2 cajones"}})
+    assert pdf[:4] == b"%PDF" and len(pdf) > 5000
+
+
+def test_tablero_ventanas_y_pagina():
+    from foursite import tablero
+    comp = [lugar("Café <b>X</b>", 80, 4.7, 900), lugar("Otro", 250, 3.5, 30)]
+    lec = analizar("cafeteria", UB, comp, False, ATR_OK)
+    for completo in (True, False):
+        vs = tablero.ventanas(lec, completo, 3 if not completo else 99)
+        claves = [v["clave"] for v in vs]
+        assert claves[:4] == ["diagnostico", "competencia", "atractores", "poblacion"]
+        assert {"renta", "visita", "fuentes"} <= set(claves)
+        assert all(v["cuerpo"] and v["grande"] for v in vs)
+        assert all("<b>X</b>" not in v["cuerpo"] for v in vs)
+    h = tablero.pagina(lec, True, 99, "<svg></svg>")
+    assert h.count("data-abre=") >= 8 and "c-renta" not in h.split("<template")[0]
+    assert "id='c-renta'" in h   # la calculadora va dentro de su ventana
+
+
+def test_denue_oportunidad_y_zonas():
+    from foursite import denue, inegi
+    if not (denue.disponible() and inegi.disponible()):
+        pytest.skip("datos DENUE/INEGI no instalados")
+    lat, lng = 19.2904884, -99.6570429   # Centro de Toluca
+    r = denue.oportunidad_giros(lat, lng, 500)
+    assert len(r["giros"]) == len(denue.GIRO_SCIAN) and r["poblacion"] > 1000
+    rat = [f["ratio"] for f in r["giros"] if f["ratio"] is not None]
+    assert rat == sorted(rat, reverse=True)
+    for f in r["giros"]:   # lo que se muestra cuadra con el nivel
+        if f["n"] and f["hab_por_negocio_mun"] and f["ratio"]:
+            assert abs(f["hab_por_negocio"] / f["hab_por_negocio_mun"] - f["ratio"]) < .05
+    z = denue.zonas("cafeteria", lat, lng, 3000)
+    assert 0 < len(z["zonas"]) <= 8
+    for i, a in enumerate(z["zonas"]):
+        for b in z["zonas"][i + 1:]:
+            assert denue._dist(a["lat"], a["lng"], [b["lat"]], [b["lng"]])[0] >= 999
+    n = denue.negocios_zona(lat, lng, 500, "cafeteria")
+    assert n["giro_n"] > 0 and n["total"] >= n["giro_n"]
+    assert denue.cerca(40.7, -74.0, 500) is None   # fuera de México: sin datos, sin inventar

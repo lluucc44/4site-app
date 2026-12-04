@@ -1,0 +1,209 @@
+"""Códigos de acceso (compatibles con el sistema actual: Google Sheet + webhook de Stripe)
+y medición server-side para Meta (Conversions API).
+
+Cambios frente a la app anterior:
+- Un uso se descuenta solo cuando el reporte de una ubicación se genera con éxito,
+  no al escribir el código.
+- Cualquier plan pagado (básico, pro, premium, zona, reporte) desbloquea el reporte completo;
+  lo único que cambia es cuántas ubicaciones incluye.
+- El token de Meta nunca se envía al navegador y el código de prueba es opcional.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+import uuid
+
+import requests
+
+USOS_POR_PLAN = {"basic": 1, "basico": 1, "pro": 2, "premium": 3, "premium2": 3, "zona_elite": 3,
+                 "reporte": 3, "reporte3": 3}
+CODIGOS_PRUEBA = {"BASIC-TEST": "basic", "PRO-TEST": "pro", "PREM-TEST": "premium",
+                  "ZONA-TEST": "premium2", "REPORTE-TEST": "reporte"}
+
+
+class Accesos:
+    def __init__(self, sheet_csv_url: str = "", archivo_usos: str = "codigos_usos.json"):
+        self.sheet_csv_url = sheet_csv_url
+        self.archivo_usos = archivo_usos
+
+    def _sheet(self) -> dict:
+        if not self.sheet_csv_url:
+            return {}
+        try:
+            import pandas as pd
+            df = pd.read_csv(self.sheet_csv_url)
+            df.columns = [c.strip().lower() for c in df.columns]
+            out = {}
+            for _, row in df.iterrows():
+                cod = str(row.get("codigo", "")).strip().upper()
+                tier = str(row.get("tier", "")).strip().lower()
+                estado = str(row.get("estado", "")).strip().lower()
+                if cod and tier and estado == "activo":
+                    out[cod] = tier
+            return out
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _usos_maximos(codigo: str, plan: str) -> int:
+        c = codigo.upper()
+        for pref, n in (("4SITE-299-", 3), ("4SITE-349-", 3), ("4SITE-99-", 1), ("4SITE-499-", 2), ("4SITE-999-", 3)):
+            if c.startswith(pref):
+                return n
+        return USOS_POR_PLAN.get(plan, 1)
+
+    def _conteo(self) -> dict:
+        try:
+            with open(self.archivo_usos, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
+    def validar(self, codigo: str) -> dict:
+        """Devuelve {'ok': bool, 'plan': str, 'restantes': int, 'mensaje': str}. No consume usos."""
+        c = (codigo or "").strip().upper()
+        if not c:
+            return {"ok": False, "mensaje": "Escribe el código que recibiste por correo."}
+        es_prueba = c in CODIGOS_PRUEBA
+        plan = CODIGOS_PRUEBA.get(c) or self._sheet().get(c)
+        if not plan:
+            return {"ok": False, "mensaje": "No encontramos ese código. Revisa que esté completo (incluye guiones) "
+                                            "o escríbenos a hola@4site.mx con tu comprobante de pago."}
+        maximo = 99 if es_prueba else self._usos_maximos(c, plan)
+        usados = 0 if es_prueba else self._conteo().get(c, 0)
+        restantes = max(0, maximo - usados)
+        if restantes <= 0:
+            return {"ok": False, "plan": plan, "restantes": 0,
+                    "mensaje": "Este código ya se usó en todas las ubicaciones que incluía."}
+        return {"ok": True, "plan": plan, "restantes": restantes, "maximo": maximo, "prueba": es_prueba,
+                "mensaje": f"Código válido. Te quedan {restantes} ubicación(es) por analizar con reporte completo."}
+
+    def consumir(self, codigo: str):
+        c = (codigo or "").strip().upper()
+        if not c or c in CODIGOS_PRUEBA:
+            return
+        conteo = self._conteo()
+        conteo[c] = conteo.get(c, 0) + 1
+        try:
+            with open(self.archivo_usos, "w", encoding="utf-8") as f:
+                json.dump(conteo, f)
+        except Exception:
+            pass
+
+
+class PagosStripe:
+    """Desbloqueo inmediato al regresar de Stripe, sin esperar el correo con el código.
+
+    El Payment Link redirige a  https://<app>/?pago=ok&session_id={CHECKOUT_SESSION_ID}
+    La app pregunta a Stripe si esa sesión está pagada y por cuánto. Los usos se guardan en la
+    metadata del PaymentIntent (en Stripe), así no se pierden si la app se reinicia.
+
+    Clave recomendada: una clave restringida (rk_...) con permiso de LECTURA en Checkout Sessions y
+    ESCRITURA en PaymentIntents. Nunca la clave secreta completa.
+    """
+    API = "https://api.stripe.com/v1"
+    CAMPO_USOS = "4site_ubicaciones_usadas"
+
+    def __init__(self, clave: str = "", monto_minimo_centavos: int = 29900, moneda: str = "mxn",
+                 ubicaciones: int = 3, demo: bool = False):
+        self.clave, self.minimo, self.moneda = clave, monto_minimo_centavos, moneda.lower()
+        self.ubicaciones, self.demo = ubicaciones, demo
+        self._demo_usos: dict = {}
+
+    @property
+    def activo(self) -> bool:
+        return bool(self.clave) or self.demo
+
+    @staticmethod
+    def es_codigo(codigo: str) -> bool:
+        return (codigo or "").startswith("STRIPE:")
+
+    def _get(self, sid: str) -> dict:
+        r = requests.get(f"{self.API}/checkout/sessions/{sid}", params={"expand[]": "payment_intent"},
+                         auth=(self.clave, ""), timeout=10)
+        if r.status_code == 404:
+            raise ValueError("no_existe")
+        r.raise_for_status()
+        return r.json()
+
+    def verificar(self, session_id: str) -> dict:
+        """{'ok', 'codigo', 'restantes', 'mensaje'}. No consume usos."""
+        sid = (session_id or "").strip()
+        if not sid.startswith("cs_"):
+            return {"ok": False, "mensaje": "El enlace de regreso de Stripe no es válido."}
+        if self.demo and sid.startswith("cs_demo"):
+            usados = self._demo_usos.get(sid, 0)
+            return self._resultado(sid, usados)
+        if not self.clave:
+            return {"ok": False, "mensaje": "El pago se recibió, pero el desbloqueo automático no está configurado. "
+                                            "Tu código llega por correo en 1–2 minutos."}
+        try:
+            s = self._get(sid)
+        except ValueError:
+            return {"ok": False, "mensaje": "No encontramos ese pago en Stripe."}
+        except Exception:
+            return {"ok": False, "mensaje": "No pudimos confirmar tu pago con Stripe en este momento. Tu código llega "
+                                            "por correo en 1–2 minutos; también puedes recargar esta página."}
+        if s.get("payment_status") != "paid":
+            return {"ok": False, "mensaje": "Stripe todavía no confirma el pago. Recarga la página en un minuto."}
+        if (s.get("currency") or "").lower() != self.moneda or (s.get("amount_total") or 0) < self.minimo:
+            # Evita que un pago de un enlace viejo más barato desbloquee el reporte de 3 locales
+            return {"ok": False, "mensaje": "Este pago no corresponde al reporte completo. Si crees que es un error, "
+                                            "escríbenos con tu comprobante."}
+        pi = s.get("payment_intent") or {}
+        usados = int((pi.get("metadata") or {}).get(self.CAMPO_USOS, 0) or 0)
+        return self._resultado(sid, usados)
+
+    def _resultado(self, sid: str, usados: int) -> dict:
+        restantes = max(0, self.ubicaciones - usados)
+        if not restantes:
+            return {"ok": False, "restantes": 0, "mensaje": "Este pago ya se usó en todas las ubicaciones que incluía."}
+        return {"ok": True, "codigo": f"STRIPE:{sid}", "restantes": restantes, "plan": "reporte",
+                "mensaje": f"¡Pago confirmado! Tu reporte completo está activo: te quedan {restantes} ubicación(es)."}
+
+    def consumir(self, codigo: str) -> bool:
+        sid = codigo.split(":", 1)[1] if self.es_codigo(codigo) else ""
+        if not sid:
+            return False
+        if self.demo and sid.startswith("cs_demo"):
+            self._demo_usos[sid] = self._demo_usos.get(sid, 0) + 1
+            return True
+        try:
+            s = self._get(sid)
+            pi = s.get("payment_intent") or {}
+            usados = int((pi.get("metadata") or {}).get(self.CAMPO_USOS, 0) or 0)
+            r = requests.post(f"{self.API}/payment_intents/{pi['id']}", auth=(self.clave, ""), timeout=10,
+                              data={f"metadata[{self.CAMPO_USOS}]": str(usados + 1)})
+            r.raise_for_status()
+            return True
+        except Exception:
+            return False   # el análisis ya se mostró; no castigamos al cliente por un error de red
+
+
+class MedicionMeta:
+    """Eventos server-side. Si falta el token, no hace nada."""
+
+    def __init__(self, pixel_id: str = "", token: str = "", test_code: str = "",
+                 url_origen: str = "https://4site-app-mx.streamlit.app"):
+        self.pixel_id, self.token, self.test_code, self.url = pixel_id, token, test_code, url_origen
+
+    def evento(self, nombre: str, valor: float | None = None, contenido: str | None = None,
+               event_id: str | None = None):
+        if not (self.pixel_id and self.token):
+            return
+        datos = {"event_name": nombre, "event_time": int(time.time()), "event_id": event_id or str(uuid.uuid4()),
+                 "action_source": "website", "event_source_url": self.url, "custom_data": {}}
+        if valor is not None:
+            datos["custom_data"].update({"value": valor, "currency": "MXN"})
+        if contenido:
+            datos["custom_data"]["content_name"] = contenido[:60]
+        payload = {"data": [datos]}
+        if self.test_code:
+            payload["test_event_code"] = self.test_code
+        try:
+            requests.post(f"https://graph.facebook.com/v18.0/{self.pixel_id}/events",
+                          params={"access_token": self.token}, json=payload, timeout=3)
+        except Exception:
+            pass

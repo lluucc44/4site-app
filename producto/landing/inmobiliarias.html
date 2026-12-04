@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4site para inmobiliarias · Reportes de ubicación con tu logo</title>
+<meta name="description" content="Entrega a tu prospecto, en 1 minuto, un reporte con tu logo: competencia, quién vive alrededor (INEGI), qué atrae gente y cuánto tiene que vender para pagar la renta.">
+<style>
+  :root { --marino:#13243B; --oro:#8A6420; --gris:#5C6B7A; --borde:#E3E8EF; --verde:#1E7F4F; --azul:#2A6FDB; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--marino); line-height:1.55; }
+  .wrap { max-width:980px; margin:0 auto; padding:0 20px; }
+  header { padding:16px 0; display:flex; justify-content:space-between; align-items:center; }
+  .logo { font-weight:800; font-size:22px; letter-spacing:-.5px; } .logo b { color:var(--azul); }
+  .hero { padding:26px 0 36px; display:grid; gap:28px; grid-template-columns:1.2fr 1fr; align-items:center; }
+  h1 { font-size:clamp(28px,4.6vw,42px); line-height:1.15; margin:0 0 14px; letter-spacing:-.5px; }
+  .sub { font-size:18px; color:#2B3B52; margin:0 0 22px; }
+  .btn { display:inline-block; padding:14px 22px; border-radius:10px; font-weight:700; text-decoration:none; font-size:16px; }
+  .btn-1 { background:var(--marino); color:#fff; } .btn-2 { border:1.5px solid var(--marino); color:var(--marino); }
+  .ctas { display:flex; gap:12px; flex-wrap:wrap; }
+  .nota { color:var(--gris); font-size:14px; margin-top:10px; }
+  .mock { border:1px solid var(--borde); border-radius:14px; padding:16px; box-shadow:0 10px 30px rgba(19,36,59,.08); background:#fff; }
+  .mock .top { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .mock .marca { width:38px; height:38px; border-radius:10px; background:#0E7C66; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .kpi { border:1px solid var(--borde); border-radius:10px; padding:9px 10px; background:#FBFCFE; }
+  .kpi small { display:block; font-size:11px; color:var(--gris); text-transform:uppercase; letter-spacing:.04em; font-weight:700; }
+  .kpi b { font-size:20px; }
+  section { padding:34px 0; border-top:1px solid var(--borde); }
+  h2 { font-size:26px; margin:0 0 16px; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); }
+  .card { border:1px solid var(--borde); border-radius:12px; padding:18px; background:#fff; }
+  .card h3 { margin:0 0 6px; font-size:17px; }
+  .precio { font-size:34px; font-weight:800; } .precio small { font-size:15px; color:var(--gris); font-weight:500; }
+  .destacado { border:2px solid var(--marino); }
+  ul.check { list-style:none; padding:0; margin:10px 0 0; } ul.check li { padding:4px 0 4px 26px; position:relative; }
+  ul.check li::before { content:"✓"; position:absolute; left:0; color:var(--verde); font-weight:800; }
+  details { border:1px solid var(--borde); border-radius:10px; padding:12px 16px; margin-bottom:10px; }
+  summary { font-weight:700; cursor:pointer; }
+  footer { padding:30px 0 40px; color:var(--gris); font-size:14px; border-top:1px solid var(--borde); }
+  @media (max-width:760px){ .hero { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div class="logo"><b>4</b>site <span style="font-weight:500;color:var(--gris);font-size:15px">para inmobiliarias</span></div>
+    <a class="btn btn-2" href="#contacto" style="padding:9px 16px;font-size:14px">Pedir una muestra</a></header>
+
+  <div class="hero">
+    <div>
+      <h1>Responde con datos cuando tu prospecto pregunte "¿aquí me va a ir bien?"</h1>
+      <p class="sub">En 1 minuto, un reporte <b>con tu logo</b> del local que ofreces: competencia alrededor, quién vive cerca
+        (INEGI), qué atrae gente y cuánto tendría que vender el negocio para pagar la renta.</p>
+      <div class="ctas">
+        <a class="btn btn-1" href="#contacto">Quiero una muestra de un local mío</a>
+        <a class="btn btn-2" href="reporte_muestra_socio.pdf" target="_blank" rel="noopener">Ver reporte de ejemplo</a>
+      </div>
+      <p class="nota">Prueba gratis: 5 reportes durante 14 días, sin tarjeta.</p>
+    </div>
+    <div class="mock" aria-label="Ejemplo de reporte con logo de la inmobiliaria">
+      <div class="top"><div class="marca">ID</div><div><b>Tu inmobiliaria</b><br><small style="color:var(--gris)">Reporte de ubicación · Cafetería</small></div></div>
+      <div class="kpis">
+        <div class="kpi"><small>Índice 4site</small><b style="color:#D98A1F">65</b> <small style="display:inline">con reservas</small></div>
+        <div class="kpi"><small>Personas a 500 m</small><b>7,516</b> <small style="display:inline">Censo 2020</small></div>
+        <div class="kpi"><small>Competencia a 300 m</small><b>4</b></div>
+        <div class="kpi"><small>Ventas para pagar renta</small><b>$53,846</b><small style="display:inline">/mes</small></div>
+      </div>
+      <p class="nota" style="margin:10px 0 0">Cifras ilustrativas. Cada reporte usa los datos de la dirección.</p>
+    </div>
+  </div>
+
+  <section>
+    <h2>Por qué ayuda a cerrar</h2>
+    <div class="grid">
+      <div class="card"><h3>Te ves más profesional</h3>Llegas con un reporte con tu marca, no con opiniones. Te distingue de otros asesores.</div>
+      <div class="card"><h3>Tu prospecto decide más rápido</h3>Ve la competencia, quién vive cerca y si la renta le da con sus números. Menos dudas, menos meses vacío.</div>
+      <div class="card"><h3>Le ofreces el giro correcto</h3>Si el local no le conviene a una cafetería, el reporte te ayuda a ofrecerlo al giro que sí. Aciertas con el cliente correcto.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Qué trae cada reporte</h2>
+    <ul class="check">
+      <li>Mapa con la competencia del giro y su calificación en Google Maps (300 m a 1 km)</li>
+      <li>Quién vive alrededor: personas, hogares, edades y nivel socioeconómico estimado (INEGI, Censo 2020 por manzana)</li>
+      <li>Escuelas, transporte, plazas y otros lugares que atraen gente</li>
+      <li>Cuánto tiene que vender el negocio para pagar la renta y cuántos clientes al día necesita</li>
+      <li>Ficha del local con renta, m² y tus notas</li>
+      <li>Lista para la visita y preguntas antes de firmar</li>
+      <li>Comparación de hasta 3 locales para el mismo cliente</li>
+    </ul>
+    <p class="nota">Cada dato dice si es observado, estimado o interpretación. No prometemos ventas: damos información comprobable para decidir.</p>
+  </section>
+
+  <section>
+    <h2>Planes</h2>
+    <div class="grid">
+      <div class="card"><h3>Asesor</h3><div class="precio">$990 <small>/mes + IVA</small></div>
+        <ul class="check"><li>10 reportes al mes</li><li>PDF con tu logo y contacto</li><li>Ficha del local</li></ul></div>
+      <div class="card destacado"><h3>Inmobiliaria</h3><div class="precio">$2,490 <small>/mes + IVA</small></div>
+        <ul class="check"><li>40 reportes al mes</li><li>Hasta 5 asesores</li><li>Comparación de 3 locales por cliente</li></ul></div>
+      <div class="card"><h3>A la medida</h3><div class="precio" style="font-size:26px">Cotización</div>
+        <ul class="check"><li>Plazas, franquicias y desarrolladores</li><li>Zonas completas</li><li>Presentaciones para inversionistas</li></ul></div>
+    </div>
+    <p class="nota">Sin plazo forzoso. Cancela cuando quieras.</p>
+  </section>
+
+  <section>
+    <h2>Preguntas frecuentes</h2>
+    <details><summary>¿De dónde salen los datos?</summary>Google Maps (negocios, calificaciones, lugares cercanos, consulta del día) e INEGI (Censo de Población y Vivienda 2020 por manzana). El estimado 2026 usa las proyecciones de CONAPO.</details>
+    <details><summary>¿El reporte puede decir que mi local no conviene?</summary>Sí, para un giro en particular. Es honesto a propósito: así le ofreces el local al giro que sí le conviene y tu cliente confía en ti.</details>
+    <details><summary>¿Mide cuánta gente pasa por la calle?</summary>No. Ningún dato público lo mide bien. El reporte le dice a tu cliente cuántas personas tendría que ver pasar y cómo contarlas en la visita.</details>
+    <details><summary>¿Necesito instalar algo?</summary>No. Entras desde tu celular o computadora con tu enlace y tu código.</details>
+  </section>
+
+  <section id="contacto">
+    <h2>Pide una muestra gratis de un local tuyo</h2>
+    <p>Mándanos la dirección de un local que tengas disponible y el giro al que lo ofreces. Te regresamos el reporte con tu logo.</p>
+    <div class="ctas">
+      <!-- Cambia el número y el correo antes de publicar -->
+      <a class="btn btn-1" href="https://wa.me/52XXXXXXXXXX?text=Quiero%20una%20muestra%20de%204site%20para%20inmobiliarias">Escribir por WhatsApp</a>
+      <a class="btn btn-2" href="mailto:hola@4site.mx?subject=Muestra%204site%20para%20inmobiliarias">Escribir por correo</a>
+    </div>
+  </section>
+
+  <footer>4site · Don't guess. Foresee. · Datos de Google Maps e INEGI. Reporte de apoyo; no sustituye la verificación en persona.</footer>
+</div>
+</body>
+</html>

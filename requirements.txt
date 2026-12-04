@@ -1,16 +1,18 @@
-streamlit>=1.32.0
+# App actual (producto/)
+streamlit==1.40.2
+requests>=2.31.0
+python-dotenv>=1.0.0
+reportlab>=4.0.0
+pandas>=2.0.0
+numpy>=1.26.0
+pyarrow>=14
+folium>=0.17.0
+streamlit-folium>=0.22
+# App anterior (legacy/), para poder volver atrás
 anthropic>=0.25.0
 googlemaps>=4.10.0
-reportlab>=4.0.0
-requests>=2.31.0
 Pillow>=10.0.0
-folium>=0.15.0
-streamlit-folium>=0.20.0
 matplotlib>=3.8.0
-numpy>=1.26.0
-python-dotenv>=1.0.0
-pandas>=2.0.0
 pypdf>=4.0.0
 python-pptx>=0.6.21
 gspread>=5.0.0
-folium>=0.17.0
