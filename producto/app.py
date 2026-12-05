@@ -22,6 +22,8 @@ from foursite.reporte_pdf import generar_pdf  # noqa: E402
 from foursite import dashboard as db  # noqa: E402
 from foursite import inegi  # noqa: E402
 from foursite import denue, tablero  # noqa: E402
+from foursite import marca  # noqa: E402
+from foursite.presentacion import generar_pptx  # noqa: E402
 from foursite import socios as socios_mod  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 import folium  # noqa: E402
@@ -30,6 +32,7 @@ from streamlit_folium import st_folium  # noqa: E402
 BASE = os.path.dirname(os.path.abspath(__file__))
 st.set_page_config(page_title="4site · Revisa un local antes de rentarlo", page_icon="📍",
                    layout="wide" if st.session_state.get("lectura") is not None else "centered")
+st.markdown(marca.css(), unsafe_allow_html=True)
 
 try:
     from dotenv import load_dotenv
@@ -97,10 +100,7 @@ ss.setdefault("ev_vista", False)
 # ── Estilos mínimos (legibles en celular) ─────────────────────────────────────
 st.markdown("""
 <style>
-.block-container {padding-top: 1.4rem; max-width: 760px;}
-h1 {font-size: 1.85rem !important; line-height: 1.2 !important;}
-h2 {font-size: 1.3rem !important; margin-top: .6rem !important;}
-h3 {font-size: 1.08rem !important;}
+.block-container {max-width: 1040px !important;}
 .fs-paso {font-size: .78rem; font-weight: 700; letter-spacing: .08em; color: #8A6420; text-transform: uppercase; margin-bottom: -.4rem;}
 .fs-veredicto {border-radius: 12px; padding: 16px 18px; margin: 6px 0 10px; border: 1.5px solid;}
 .fs-favorable {border-color:#1E7F4F; background:#F1F8F4;}
@@ -229,19 +229,20 @@ if qp.get("socio", "").lower() in SOCIOS:
 SOCIO = SOCIOS.get(ss.get("socio_clave", ""))
 MODO_SOCIO = SOCIO is not None and ss.codigo == f"SOCIO:{SOCIO.clave}"
 
-c_logo, c_tag = st.columns([1, 2.4])
-with c_logo:
-    # 4site va solo como texto mientras llega el logo nuevo; los socios siguen mostrando el suyo.
-    logo = SOCIO.logo if SOCIO and SOCIO.logo.startswith("http") else (SOCIO.logo_ruta if SOCIO else None)
-    if logo:
-        st.image(logo, width=190)
-    else:
-        st.markdown("<div style='font-weight:900; font-size:2rem; line-height:1.3; padding-top:28px; color:#13243B; letter-spacing:-.02em;'>"
-                    "4site</div>", unsafe_allow_html=True)
-with c_tag:
-    st.markdown("<div style='text-align:right; font-style:italic; color:#8A6420; padding-top:14px;'>"
-                + (f"{SOCIO.nombre} · análisis con tecnología 4site" if SOCIO else "Don't guess. Foresee.")
-                + "</div>", unsafe_allow_html=True)
+if SOCIO:   # los socios siguen mostrando su propio logo
+    c_logo, c_tag = st.columns([1, 2.4])
+    with c_logo:
+        logo = SOCIO.logo if SOCIO.logo.startswith("http") else SOCIO.logo_ruta
+        if logo:
+            st.image(logo, width=190)
+        else:
+            st.markdown(f"<span class='mk-logo'>{SOCIO.nombre}</span>", unsafe_allow_html=True)
+    with c_tag:
+        st.markdown(f"<div class='mk-lema' style='text-align:right;padding-top:14px'>{SOCIO.nombre} · análisis con "
+                    "tecnología 4site</div>", unsafe_allow_html=True)
+elif ss.lectura is None:   # en el tablero el nombre ya va en su barra superior
+    st.markdown(f"<div class='mk-top'>{marca.logo_html()}<span class='mk-lema'>{marca.MARCA['lema']}</span></div>",
+                unsafe_allow_html=True)
 
 if DEMO and ss.lectura is None:
     st.info("**Modo demostración.** Usa datos grabados el 24/11/2026. Direcciones disponibles (giro Cafetería, "
@@ -261,54 +262,63 @@ elif ss.lectura is None and tiene_pago():
 elif ss.lectura is None and SOCIO:
     st.title(f"Análisis de ubicación · {SOCIO.nombre}")
     st.markdown("Escribe tu código de acceso para empezar.")
-elif ss.lectura is None:
-    st.title("¿Vas a abrir o mover un negocio? Revisa la zona antes de firmar.")
-    st.markdown(
-        "**Valida un local**, descubre **qué negocio conviene** en un punto o encuentra **las zonas con más "
-        "oportunidad** para tu giro. Verás tu competencia, qué atrae gente, quién vive cerca, los riesgos y qué "
-        "revisar en tu visita. La primera consulta es **gratis** y no pide registro.")
-    muestra = os.path.join(BASE, "assets", "reporte_muestra_4site.pdf")
-    c1, c2 = st.columns(2)
-    with c1:
-        st.markdown("<span class='fs-muted'>✓ Google Maps e INEGI (Censo y DENUE)<br>✓ Explicado sin tecnicismos<br>"
-                    "✓ Para negocios en México</span>", unsafe_allow_html=True)
-    with c2:
-        if os.path.exists(muestra):
-            with open(muestra, "rb") as f:
-                st.download_button("Ver un reporte de ejemplo (PDF)", f.read(), "reporte_muestra_4site.pdf",
-                                   "application/pdf", use_container_width=True)
+elif ss.lectura is None and not (ss.get("modo") or qp.get("modo")):
+    st.markdown("""<div class='mk-hero'>
+<div class='mk-eyebrow'>Para negocios en México</div>
+<h1>Revisa la zona<br>antes de firmar.</h1>
+<div class='mk-sub'><b>Valida un local</b>, descubre <b>qué negocio conviene</b> en un punto o encuentra
+<b>las mejores zonas</b> para tu giro. Tu primera consulta es gratis y sin registro.</div>
+<div class='mk-checks'><span>Google Maps e INEGI</span><span>Explicado sin tecnicismos</span><span>Resultado en 1 minuto</span></div>
+</div>""", unsafe_allow_html=True)
 
-titulo_codigo = "Código de acceso del socio" if SOCIO else "¿Ya tienes un código de compra?"
-with st.expander(titulo_codigo, expanded=(bool(qp.get("pago") == "ok") or bool(SOCIO)) and not tiene_pago()):
-    cc1, cc2 = st.columns([3, 1])
-    with cc1:
-        cod = st.text_input("Código", value="" if ss.codigo.startswith(("STRIPE:", "SOCIO:")) else ss.codigo,
-                            placeholder="Ej. 4SITE-299-AB12C", label_visibility="collapsed")
-    with cc2:
-        if st.button("Activar", use_container_width=True):
-            if SOCIO and cod.strip().upper() == SOCIO.codigo.upper():
-                quedan = socios_mod.restantes(SOCIO)
-                if quedan:
-                    ss.codigo, ss.plan, ss.restantes = f"SOCIO:{SOCIO.clave}", "socio", quedan
-                    st.rerun()
+def bloque_codigo():
+    titulo_codigo = "Código de acceso del socio" if SOCIO else "¿Ya tienes un código de compra?"
+    with st.expander(titulo_codigo, expanded=(bool(qp.get("pago") == "ok") or bool(SOCIO)) and not tiene_pago()):
+        cc1, cc2 = st.columns([3, 1])
+        with cc1:
+            cod = st.text_input("Código", value="" if ss.codigo.startswith(("STRIPE:", "SOCIO:")) else ss.codigo,
+                                placeholder="Ej. 4SITE-299-AB12C", label_visibility="collapsed")
+        with cc2:
+            if st.button("Activar", use_container_width=True):
+                if SOCIO and cod.strip().upper() == SOCIO.codigo.upper():
+                    quedan = socios_mod.restantes(SOCIO)
+                    if quedan:
+                        ss.codigo, ss.plan, ss.restantes = f"SOCIO:{SOCIO.clave}", "socio", quedan
+                        st.rerun()
+                    else:
+                        st.error(f"Ya usaste los {SOCIO.cupo_mensual} reportes de este mes. Escríbenos para ampliar tu plan.")
                 else:
-                    st.error(f"Ya usaste los {SOCIO.cupo_mensual} reportes de este mes. Escríbenos para ampliar tu plan.")
-            else:
-                r = accesos.validar(cod)
-                if r["ok"]:
-                    ss.codigo, ss.plan, ss.restantes = cod.strip().upper(), r["plan"], r["restantes"]
-                    st.success(r["mensaje"])
-                else:
-                    st.error(r["mensaje"])
-    if tiene_pago():
-        st.caption(f"Reporte completo activo · te quedan {ss.restantes} " + ("reporte(s) este mes." if MODO_SOCIO
-                                                                             else "ubicación(es)."))
+                    r = accesos.validar(cod)
+                    if r["ok"]:
+                        ss.codigo, ss.plan, ss.restantes = cod.strip().upper(), r["plan"], r["restantes"]
+                        st.success(r["mensaje"])
+                    else:
+                        st.error(r["mensaje"])
+        if tiene_pago():
+            st.caption(f"Reporte completo activo · te quedan {ss.restantes} " + ("reporte(s) este mes." if MODO_SOCIO
+                                                                                 else "ubicación(es)."))
+
+
+INICIO = ss.lectura is None and not (ss.get("modo") or qp.get("modo")) and not SOCIO and not tiene_pago()
+if not INICIO:
+    bloque_codigo()
 
 MODOS = {
-    "validar": ("✅ Validar mi idea", "Ya tengo el giro y el local. ¿Funcionaría ahí?"),
-    "recomendar": ("💡 ¿Qué negocio pongo aquí?", "Tengo el local, no el giro. Comparamos 15 giros en ese punto."),
-    "zonas": ("🗺️ ¿Dónde abrir o reubicarme?", "Tengo el giro y busco zona, o voy a cerrar y quiero moverme."),
+    "validar": ("Validar mi idea", "Ya tengo el giro y el local. ¿Funcionaría ahí?"),
+    "recomendar": ("¿Qué negocio pongo aquí?", "Tengo el local, no el giro. Comparamos 15 giros en ese punto."),
+    "zonas": ("¿Dónde abrir o reubicarme?", "Tengo el giro y busco zona, o voy a cerrar y quiero moverme."),
 }
+_IC = {  # íconos de línea, mismo trazo para los tres
+    "validar": ("#E8F7EE", "#1F9D57", "<path d='M5 12.5l4.2 4.2L19 7'/>"),
+    "recomendar": ("#FFF4E0", "#D98A1F", "<path d='M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1.1 1.3 1.1 2.2h5c0-.9.5-1.7 1.1-2.2A6 6 0 0 0 12 3z'/>"),
+    "zonas": ("#E8F1FC", "#0071E3", "<path d='M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z'/><circle cx='12' cy='10' r='2.3'/>"),
+}
+
+
+def icono_modo(k: str) -> str:
+    fondo, color, trazo = _IC[k]
+    return (f"<div class='mk-card-ic' style='background:{fondo}'><svg width='24' height='24' viewBox='0 0 24 24' "
+            f"fill='none' stroke='{color}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{trazo}</svg></div>")
 RADIOS_BUSQUEDA = {2000: "2 km a la redonda", 3000: "3 km a la redonda", 5000: "5 km a la redonda"}
 if qp.get("modo") in MODOS and not ss.get("modo"):
     ss.modo = qp.get("modo")
@@ -456,24 +466,36 @@ def mostrar_zonas(ub: Ubicacion, res: dict):
 # ══════════════════════════════════════════════════════════════════════════════
 if ss.lectura is None:
     if not ss.modo:
-        st.markdown("<div class='fs-paso' style='margin-top:.6rem'>¿Qué necesitas?</div>", unsafe_allow_html=True)
-        st.write("")
-        for k, (t, d) in MODOS.items():
-            with st.container(border=True):
-                c1, c2 = st.columns([3, 1.1])
-                with c1:
-                    st.markdown(f"**{t}**  \n<span class='fs-muted'>{d}</span>", unsafe_allow_html=True)
-                with c2:
-                    if st.button("Empezar", key=f"modo_{k}", use_container_width=True,
-                                 type="primary" if k == "validar" else "secondary"):
-                        ss.modo = k
-                        st.rerun()
+        st.markdown("<div class='mk-sec'>¿Qué necesitas?</div>", unsafe_allow_html=True)
+        cols = st.columns(3, gap="medium")
+        for col, (k, (t, d)) in zip(cols, MODOS.items()):
+            with col, st.container(border=True):
+                st.markdown(f"{icono_modo(k)}<div class='mk-card-t'>{t}</div><div class='mk-card-d'>{d}</div>",
+                            unsafe_allow_html=True)
+                if st.button("Empezar", key=f"modo_{k}", use_container_width=True,
+                             type="primary" if k == "validar" else "secondary"):
+                    ss.modo = k
+                    st.rerun()
+        if not SOCIO:
+            muestra = os.path.join(BASE, "assets", "reporte_muestra_4site.pdf")
+            st.write("")
+            _, cm, _ = st.columns([1, 1.2, 1])
+            with cm:
+                if os.path.exists(muestra):
+                    with open(muestra, "rb") as f:
+                        st.download_button("Ver un reporte de ejemplo", f.read(), "reporte_muestra_4site.pdf",
+                                           "application/pdf", use_container_width=True)
+        if INICIO:
+            st.write("")
+            bloque_codigo()
         st.stop()
 
     t_modo, d_modo = MODOS[ss.modo]
     cm1, cm2 = st.columns([3, 1])
     with cm1:
-        st.markdown(f"**{t_modo}**  \n<span class='fs-muted'>{d_modo}</span>", unsafe_allow_html=True)
+        st.markdown(f"<div style='display:flex;gap:14px;align-items:center'>{icono_modo(ss.modo)}<div>"
+                    f"<div class='mk-card-t'>{t_modo}</div><div class='fs-muted'>{d_modo}</div></div></div>",
+                    unsafe_allow_html=True)
     with cm2:
         if st.button("Cambiar", use_container_width=True, help="Volver a elegir qué necesitas"):
             ss.modo, ss.candidatos, ss.res_giros, ss.res_zonas = None, None, None, None
@@ -812,11 +834,23 @@ if ss.locales_pagados:
                      "m2": ss.get(fk + "m", 0), "notas": ss.get(fk + "n", "")}
     if MODO_SOCIO:
         marca = {"nombre": SOCIO.nombre, "logo_ruta": SOCIO.logo_ruta, "color": SOCIO.color, "contacto": SOCIO.contacto}
-    pdf = generar_pdf([vista(l, l.radio) for l in ss.locales_pagados], calcs, marca=marca, fichas=fichas)
+    vistas_pagadas = [vista(l, l.radio) for l in ss.locales_pagados]
+    pdf = generar_pdf(vistas_pagadas, calcs, marca=marca, fichas=fichas)
     n = len(ss.locales_pagados)
-    st.download_button(f"Descargar reporte PDF ({n} ubicación{'es' if n > 1 else ''})", pdf,
-                       f"reporte_{'socio' if MODO_SOCIO else '4site'}_{lec.giro_key}.pdf", "application/pdf",
-                       type="primary", use_container_width=True)
+    nombre_arch = f"reporte_{'socio' if MODO_SOCIO else '4site'}_{lec.giro_key}"
+    dp1, dp2 = st.columns(2)
+    with dp1:
+        st.download_button(f"Descargar PDF ({n} ubicación{'es' if n > 1 else ''})", pdf, nombre_arch + ".pdf",
+                           "application/pdf", type="primary", use_container_width=True)
+    with dp2:
+        try:
+            ppt = generar_pptx(vistas_pagadas, calcs, marca=marca)
+            st.download_button("Descargar presentación (PowerPoint)", ppt, nombre_arch + ".pptx",
+                               "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                               use_container_width=True,
+                               help="Para presentar a tu socio, familia o inversionista. Mismos datos que el PDF.")
+        except Exception:
+            st.caption("No pudimos preparar la presentación; el PDF tiene la misma información.")
     if MODO_SOCIO:
         st.caption(f"Te quedan **{ss.restantes}** reporte(s) este mes. Cada local que analices se agrega a este PDF; "
                    "para otro cliente, empieza un reporte nuevo.")
@@ -843,7 +877,7 @@ else:
 ✓ Toda la competencia en el mapa y en la lista, con calificación y reseñas<br>
 ✓ Todos los riesgos detectados y cómo comprobarlos<br>
 ✓ Lista completa para tu visita y preguntas para el dueño del local<br>
-✓ PDF para llevar a la visita o compartir con tu socio o familia
+✓ PDF para llevar a la visita y presentación en PowerPoint para tu socio, familia o inversionista
 </span><br>
 <span class='fs-muted'>Recibes tu código por correo en 1–2 minutos. No incluye pronóstico de ventas: te ayudamos a
 decidir con lo que sí se puede comprobar.</span>

@@ -270,3 +270,18 @@ def test_denue_oportunidad_y_zonas():
     n = denue.negocios_zona(lat, lng, 500, "cafeteria")
     assert n["giro_n"] > 0 and n["total"] >= n["giro_n"]
     assert denue.cerca(40.7, -74.0, 500) is None   # fuera de México: sin datos, sin inventar
+
+
+def test_presentacion_pptx():
+    from io import BytesIO
+    from pptx import Presentation
+    from foursite.analisis import calculadora
+    from foursite.presentacion import generar_pptx
+    comp = [lugar("Café **X**", 80, 4.7, 900), lugar("Otro", 250, 3.5, 30)]
+    lec = analizar("cafeteria", UB, comp, False, ATR_OK)
+    calc = {**calculadora(15000, 20000, 60, 70, 26), "renta": 15000, "otros": 20000, "margen": 60, "ticket": 70, "dias": 26}
+    datos = generar_pptx([lec, lec], {0: calc})
+    prs = Presentation(BytesIO(datos))
+    textos = " ".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
+    assert len(prs.slides) >= 10 and "Comparación" in textos and "**" not in textos
+    assert "Clientes al día" in textos and "4site" in textos

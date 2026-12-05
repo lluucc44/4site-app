@@ -7,3 +7,4 @@ pyarrow>=14
 folium>=0.17
 streamlit-folium>=0.22
 
+python-pptx>=0.6.21

@@ -31,7 +31,9 @@ Todo lo necesario para editar, probar y publicar 4site vive en GitHub:
 | `denue.py` | Competencia según INEGI, "¿qué negocio pongo aquí?" y "¿dónde abrir?". |
 | `tablero.py` | Tablero en ventanas: resumen de cada ventana, su interpretación, la calculadora y el mapa de zonas. |
 | `dashboard.py` | Tarjetas, gráficas y mapa del resultado (las usa `tablero.py`). |
+| `marca.py` | **Identidad visual en un solo lugar**: nombre, lema, logo, colores, tipografía y estilos de la app (incluye ocultar los botones de Streamlit). Cuando llegue el manual de marca, se cambia aquí. |
 | `reporte_pdf.py` | PDF del cliente y de los socios (con su logo). |
+| `presentacion.py` | Presentación PowerPoint descargable (mismos datos que el PDF; toma colores de `marca.py`). |
 | `accesos.py` | Códigos de compra, cobro inmediato con Stripe y eventos de Meta. |
 | `socios.py` | Versión con marca para inmobiliarias (`?socio=clave`). |
 
@@ -128,7 +130,8 @@ El Censo se regenera con `herramientas\procesar_inegi.py` (ver `docs/DATOS_INEGI
 
 ## 8. Pendientes que dependen de ti
 
-- [ ] **Cambiar la clave de Google Maps y la de Anthropic**: estuvieron visibles en el repositorio público (`.streamlit/secrets.toml`). Ya se quitó el archivo, pero siguen en el historial de GitHub.
+- [ ] **Cambiar la clave de Google Maps y la de Anthropic**: estuvieron visibles en el repositorio público (`.streamlit/secrets.toml`). El 05/12/2026 se borraron del historial de GitHub (ramas `main` y `prueba---dashboard`), pero cualquiera pudo copiarlas antes: hay que crear claves nuevas, ponerlas en *Secrets* y borrar las viejas. Respaldo del repositorio previo a la limpieza: `E:\4site\_respaldo_repo_antes_limpieza_20261205.bundle` (contiene las claves viejas: no lo subas a ningún lado).
+- [ ] Usar la liga `https://4site-app-mx.streamlit.app/?embed=true` en anuncios, landing y Stripe: así Streamlit no muestra su insignia ni el avatar abajo.
 - [ ] Cambiar el token de Meta (CAPI) que estaba escrito en una copia local de la app anterior.
 - [ ] Crear el Payment Link de $299 y la clave restringida de Stripe (`docs/LANZAR_299.md`).
 - [ ] Poner tu número de WhatsApp en `landing/inmobiliarias.html` (hoy dice 52XXXXXXXXXX).
