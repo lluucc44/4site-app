@@ -304,7 +304,7 @@ el punto en el mapa y analizas. Los resultados son datos reales de Toluca (Googl
 DENUE 11/2026). {nota_mapa}</div>
 
 <div id='paso' class='paso-wrap'>
-  <div style='display:flex;justify-content:space-between;align-items:center'><div class='db-logo'><b>4</b>SITE</div>
+  <div style='display:flex;justify-content:space-between;align-items:center'><div class='db-logo'>4site</div>
     <i style='color:#8A6420'>Don't guess. Foresee.</i></div>
   <h1>¿Vas a abrir o mover un negocio? Revisa la zona antes de firmar.</h1>
   <p class='muted'>Valida un local, descubre qué negocio conviene en un punto o encuentra las zonas con más oportunidad para

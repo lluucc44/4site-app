@@ -231,11 +231,13 @@ MODO_SOCIO = SOCIO is not None and ss.codigo == f"SOCIO:{SOCIO.clave}"
 
 c_logo, c_tag = st.columns([1, 2.4])
 with c_logo:
-    logo = (SOCIO.logo_ruta if SOCIO else None) or os.path.join(BASE, "assets", "logo_4site.png")
-    if SOCIO and SOCIO.logo.startswith("http"):
-        logo = SOCIO.logo
-    if logo and (logo.startswith("http") or os.path.exists(logo)):
-        st.image(logo, width=190 if SOCIO else 130)
+    # 4site va solo como texto mientras llega el logo nuevo; los socios siguen mostrando el suyo.
+    logo = SOCIO.logo if SOCIO and SOCIO.logo.startswith("http") else (SOCIO.logo_ruta if SOCIO else None)
+    if logo:
+        st.image(logo, width=190)
+    else:
+        st.markdown("<div style='font-weight:900; font-size:2rem; line-height:1.3; padding-top:28px; color:#13243B; letter-spacing:-.02em;'>"
+                    "4site</div>", unsafe_allow_html=True)
 with c_tag:
     st.markdown("<div style='text-align:right; font-style:italic; color:#8A6420; padding-top:14px;'>"
                 + (f"{SOCIO.nombre} · análisis con tecnología 4site" if SOCIO else "Don't guess. Foresee.")

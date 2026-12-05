@@ -277,8 +277,8 @@ def generar_pdf(lecturas: list, calculos: dict | None = None, es_muestra: bool =
         st.append(Image(marca["logo_ruta"], width=55 * mm, height=55 * mm / 3, kind="proportional"))
     elif marca:
         st.append(Paragraph(_t(marca["nombre"]), s["h2"]))
-    elif os.path.exists(LOGO):
-        st.append(Image(LOGO, width=34 * mm, height=34 * mm * 0.42, kind="proportional"))
+    else:   # 4site solo como texto mientras llega el logo nuevo
+        st.append(Paragraph("4site", s["h1"]))
     st.append(Spacer(1, 6))
     st.append(Paragraph("Reporte de ubicación", s["h1"]))
     l0 = lecturas[0]

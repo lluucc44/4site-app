@@ -157,7 +157,7 @@ def encabezado(lec, etiqueta_plan: str) -> str:
         lec.ubicacion.precision, "")
     return _una_linea(f"""
 <div class='db-top'>
-  <div class='db-logo'><b>4</b>SITE</div>
+  <div class='db-logo'>4site</div>
   <div class='db-addr'><div class='a'>{e(lec.ubicacion.direccion)}</div>
     <div class='s'>{e(lec.giro_nombre)} · negocio de {e(lec.modo)} · consulta del {e(lec.fecha)} · {e(prec)}</div></div>
   <span class='db-pill soft'>{e(etiqueta_plan)}</span>
