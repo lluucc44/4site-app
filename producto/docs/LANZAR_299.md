@@ -9,7 +9,7 @@ La app nueva ya muestra **$299 MXN · hasta 3 locales** por defecto. Lo único q
    - Copia el **ID del precio** (`price_...`): lo necesitas en el paso 2.
 2. **Payment Links → Nuevo** con ese producto:
    - Pide correo del cliente (obligatorio: ahí llega el código).
-   - **Después del pago → Redirigir a tu sitio:** `https://4site-app-mx.streamlit.app/?embed=true&pago=ok&session_id={CHECKOUT_SESSION_ID}`
+   - **Después del pago → Redirigir a tu sitio:** `https://4site-app-mx.streamlit.app/?pago=ok&session_id={CHECKOUT_SESSION_ID}`
      Escribe `{CHECKOUT_SESSION_ID}` tal cual: Stripe lo cambia por el número del pago. Al volver, la app confirma el pago con Stripe y **desbloquea el reporte al instante**, sin esperar el correo. El código por correo queda como respaldo.
    - Copia la URL `https://buy.stripe.com/...`.
 3. Primero haz todo en **modo de prueba** de Stripe y paga con la tarjeta de prueba `4242 4242 4242 4242`.

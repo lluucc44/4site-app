@@ -131,7 +131,7 @@ El Censo se regenera con `herramientas\procesar_inegi.py` (ver `docs/DATOS_INEGI
 ## 8. Pendientes que dependen de ti
 
 - [ ] **Cambiar la clave de Google Maps y la de Anthropic**: estuvieron visibles en el repositorio público (`.streamlit/secrets.toml`). El 05/12/2026 se borraron del historial de GitHub (ramas `main` y `prueba---dashboard`), pero cualquiera pudo copiarlas antes: hay que crear claves nuevas, ponerlas en *Secrets* y borrar las viejas. Respaldo del repositorio previo a la limpieza: `E:\4site\_respaldo_repo_antes_limpieza_20261205.bundle` (contiene las claves viejas: no lo subas a ningún lado).
-- [ ] Usar la liga `https://4site-app-mx.streamlit.app/?embed=true` en anuncios, landing y Stripe: así Streamlit no muestra su insignia ni el avatar abajo.
+- [ ] La insignia roja y el avatar de abajo a la derecha los pone Streamlit Community Cloud (gratis) fuera de la app; no se pueden quitar desde el código. Para quitarlos hay que alojar la app en un servicio de pago (p. ej. Render o Railway, unos US$7 al mes) o con dominio propio. `?embed=true` los cambia por una barra "Built with Streamlit", que es peor.
 - [ ] Cambiar el token de Meta (CAPI) que estaba escrito en una copia local de la app anterior.
 - [ ] Crear el Payment Link de $299 y la clave restringida de Stripe (`docs/LANZAR_299.md`).
 - [ ] Poner tu número de WhatsApp en `landing/inmobiliarias.html` (hoy dice 52XXXXXXXXXX).
