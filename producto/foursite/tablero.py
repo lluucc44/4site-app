@@ -175,23 +175,27 @@ def _checks(items, ocultos=0, nota=""):
     h = "".join(f"<label class='chk' style='display:flex;gap:8px;font-size:.88rem;line-height:1.45;margin-bottom:8px'>"
                 f"<input type='checkbox' style='margin-top:3px'> {e(x)}</label>" for x in items)
     if ocultos:
-        h += f"<div class='db-lock'>🔒 {ocultos} más en el reporte completo{e(nota)}</div>"
+        h += f"<div class='db-lock'>🔒 {ocultos} más desde el paquete Básico{e(nota)}</div>"
     return h
 
 
-def ventanas(lec, completo: bool, visibles: int, negocios_html: str = "", negocios_resumen: tuple | None = None) -> list:
-    """Lista de ventanas: dict(clave, titulo, grande, sub, color, cuerpo)."""
+def ventanas(lec, completo: bool, visibles: int, negocios_html: str = "", negocios_resumen: tuple | None = None,
+             limite_lista: int | None = None) -> list:
+    """Lista de ventanas: dict(clave, titulo, grande, sub, color, cuerpo).
+    limite_lista: cuántas ventajas y riesgos se ven en la versión gratis (None = los de siempre)."""
     r = db.resumen_numeros(lec)
     R = db._r(lec)
     v, _ = db.RECOMENDACION[lec.nivel]
-    riesgos = lec.riesgos if completo else lec.riesgos[:2]
+    n_r = limite_lista if limite_lista is not None else (None if completo else 2)
+    riesgos = lec.riesgos if n_r is None else lec.riesgos[:n_r]
+    ventajas = lec.ventajas if limite_lista is None else lec.ventajas[:limite_lista]
     out = [{
         "clave": "diagnostico", "titulo": "Diagnóstico", "grande": v.capitalize(),
         "sub": f"Índice 4site {lec.indice} de 100 · {db.TEXTO_NIVEL[lec.nivel].lower()}",
         "color": db.COLOR_NIVEL[lec.nivel],
         "cuerpo": interp_diagnostico(lec) + db.tarjeta_indice(lec)
-        + db.tarjeta_lista("A tu favor", lec.ventajas, "+", "#1F9D57")
-        + db.tarjeta_lista("En tu contra", riesgos, "−", "#E0524A", 0 if completo else max(0, len(lec.riesgos) - 2)),
+        + db.tarjeta_lista("A tu favor", ventajas, "+", "#1F9D57", len(lec.ventajas) - len(ventajas))
+        + db.tarjeta_lista("En tu contra", riesgos, "−", "#E0524A", len(lec.riesgos) - len(riesgos)),
     }]
     cc = _comp(lec, "Competencia")
     out.append({

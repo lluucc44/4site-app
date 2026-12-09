@@ -285,3 +285,38 @@ def test_presentacion_pptx():
     textos = " ".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
     assert len(prs.slides) >= 10 and "Comparación" in textos and "**" not in textos
     assert "Clientes al día" in textos and "4site" in textos
+
+
+def test_paquetes_reglas_y_equivalencias():
+    from foursite import planes as P
+    from foursite.accesos import Accesos
+    assert [P.PLANES[k].precio for k in P.ORDEN_VENTA] == [0, 149, 299, 899]
+    assert P.normalizar("basic") == "basico" and P.normalizar("reporte") == "completo"
+    assert P.normalizar("premium") == "pro" and P.normalizar(None) == "gratis"
+    assert not P.PLANES["gratis"].tiene(P.PDF) and P.PLANES["basico"].tiene(P.PDF)
+    assert not P.PLANES["basico"].tiene(P.PPTX) and P.PLANES["completo"].tiene(P.PPTX)
+    assert P.PLANES["pro"].tiene(P.GIRO_LIBRE) and not P.PLANES["completo"].tiene(P.GIRO_LIBRE)
+    assert P.por_monto(14900) == "basico" and P.por_monto(29900) == "completo" and P.por_monto(89900) == "pro"
+    assert P.por_monto(9900) is None
+    a = Accesos()
+    assert a._paquete("4SITE-149-AB", "x") == "basico" and a._usos_maximos("4SITE-899-AB", "x") == 8
+    assert a._paquete("4SITE-99-AB", "basic") == "basico" and a._paquete("4SITE-999-AB", "premium") == "pro"
+    r = a.validar("PRO-TEST")
+    assert r["ok"] and r["plan"] == "pro"
+    h = P.tabla_html("basico", ligas={"completo": "https://buy.stripe.com/x"})
+    assert "Tu paquete" in h and "Recomendado" in h and "https://buy.stripe.com/x" in h
+    assert "Básico" in P.candado_html("poblacion")
+
+
+def test_stripe_paquete_por_monto(monkeypatch):
+    from foursite import accesos as A
+    monto = {"v": 14900}
+    monkeypatch.setattr(A.requests, "get", lambda url, **kw: _Resp(
+        {"payment_status": "paid", "currency": "mxn", "amount_total": monto["v"],
+         "payment_intent": {"id": "pi_1", "metadata": {}}}))
+    p = A.PagosStripe("rk_test_x", 14900, precios={"basico": 149, "completo": 299, "pro": 899})
+    r = p.verificar("cs_1")
+    assert r["plan"] == "basico" and r["restantes"] == 1
+    monto["v"] = 89900
+    r = p.verificar("cs_1")
+    assert r["plan"] == "pro" and r["restantes"] == 8

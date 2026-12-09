@@ -23,6 +23,7 @@ from foursite import dashboard as db  # noqa: E402
 from foursite import inegi  # noqa: E402
 from foursite import denue, tablero  # noqa: E402
 from foursite import marca  # noqa: E402
+from foursite import planes  # noqa: E402
 from foursite.presentacion import generar_pptx  # noqa: E402
 from foursite import socios as socios_mod  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
@@ -33,6 +34,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 st.set_page_config(page_title="4site · Revisa un local antes de rentarlo", page_icon="📍",
                    layout="wide" if st.session_state.get("lectura") is not None else "centered")
 st.markdown(marca.css(), unsafe_allow_html=True)
+st.markdown(planes.CSS, unsafe_allow_html=True)
 
 try:
     from dotenv import load_dotenv
@@ -59,10 +61,13 @@ def cfg(nombre, defecto=""):
 
 
 # ── Configuración de la oferta (editar en secrets, no en el código) ────────────
-PRECIO = cfg("PRECIO_REPORTE", "$299 MXN")
-PRECIO_VALOR = float(cfg("PRECIO_REPORTE_VALOR", "299") or 0)
-LINK_PAGO = cfg("STRIPE_LINK_REPORTE", "")
-UBICACIONES_INCLUIDAS = int(cfg("UBICACIONES_REPORTE", "3") or 3)
+# Paquetes (foursite/planes.py). Precios y ligas de Stripe se cambian en Secrets.
+PRECIOS = {"basico": int(float(cfg("PRECIO_BASICO", "149") or 149)),
+           "completo": int(float(cfg("PRECIO_COMPLETO", "") or cfg("PRECIO_REPORTE_VALOR", "299") or 299)),
+           "pro": int(float(cfg("PRECIO_PRO", "899") or 899))}
+LIGAS_STRIPE = {"basico": cfg("STRIPE_LINK_BASICO", ""),
+                "completo": cfg("STRIPE_LINK_COMPLETO", "") or cfg("STRIPE_LINK_REPORTE", ""),
+                "pro": cfg("STRIPE_LINK_PRO", "")}
 CORREO = cfg("CORREO_CONTACTO", "hola@4site.mx")
 WHATSAPP = cfg("WHATSAPP_CONTACTO", "")  # ej. 5215512345678
 DEMO = cfg("FOURSITE_DEMO", "0") == "1"
@@ -79,11 +84,12 @@ meta = MedicionMeta(cfg("META_PIXEL_ID"), cfg("META_CAPI_TOKEN"), cfg("META_TEST
 
 
 @st.cache_resource
-def _pagos(clave: str, minimo: int, ubic: int, demo: bool):
-    return PagosStripe(clave, monto_minimo_centavos=minimo, ubicaciones=ubic, demo=demo)
+def _pagos(clave: str, precios: tuple, demo: bool):
+    pr = dict(precios)
+    return PagosStripe(clave, monto_minimo_centavos=min(pr.values()) * 100, precios=pr, demo=demo)
 
 
-pagos = _pagos(cfg("STRIPE_RESTRICTED_KEY"), int(round(PRECIO_VALOR * 100)), UBICACIONES_INCLUIDAS, DEMO)
+pagos = _pagos(cfg("STRIPE_RESTRICTED_KEY"), tuple(sorted(PRECIOS.items())), DEMO)
 
 ss = st.session_state
 ss.setdefault("giro", None)
@@ -130,6 +136,21 @@ MENSAJES_ERROR = {
 
 def tiene_pago() -> bool:
     return bool(ss.plan) and ss.restantes > 0
+
+
+def paquete_activo() -> planes.Plan:
+    """Paquete con el que se analizan los locales nuevos (gratis si no hay pago con ubicaciones)."""
+    return planes.plan(ss.plan) if tiene_pago() else planes.PLANES["gratis"]
+
+
+def paquete_comprado() -> planes.Plan:
+    """Paquete pagado aunque ya se hayan usado sus ubicaciones (para PDF, comparación, etc.)."""
+    return planes.plan(ss.plan) if ss.plan else planes.PLANES["gratis"]
+
+
+def ligas_compra() -> dict:
+    return {k: (LIGAS_STRIPE[k] or contacto_link(f"Quiero el paquete {planes.PLANES[k].nombre} de 4site"))
+            for k in LIGAS_STRIPE}
 
 
 def contacto_link(asunto: str) -> str:
@@ -204,19 +225,25 @@ def correr_analisis(giro_key: str, ub: Ubicacion, radio: int = 500, uid: str = "
 # ── Regreso desde Stripe ──────────────────────────────────────────────────────
 qp = st.query_params
 sid = qp.get("session_id", "")
-if qp.get("pago") == "ok" and not ss.get("_compra_registrada"):
-    ss["_compra_registrada"] = True
-    # event_id = sesión de Stripe: Meta no cuenta doble si el Pixel también la envía
-    meta.evento("Purchase", valor=PRECIO_VALOR, contenido="reporte_ubicacion", event_id=sid or None)
 if qp.get("pago") == "ok" and sid and ss.codigo != f"STRIPE:{sid}":
     rp = pagos.verificar(sid)
     if rp["ok"]:
         ss.codigo, ss.plan, ss.restantes = rp["codigo"], rp["plan"], rp["restantes"]
+        if not ss.get("_compra_registrada"):
+            ss["_compra_registrada"] = True
+            # event_id = sesión de Stripe: Meta no cuenta doble si el Pixel también la envía
+            meta.evento("Purchase", valor=PRECIOS.get(rp["plan"]), contenido=f"paquete_{rp['plan']}", event_id=sid)
         st.success(f"**{rp['mensaje']}** Ya puedes analizar tus locales. Guarda el enlace de esta página: con él "
                    "vuelves a tu reporte aunque cierres el navegador. También te llega un código por correo.")
     else:
+        if not pagos.clave and not ss.get("_compra_registrada"):   # pagó, pero sin clave no sabemos qué paquete
+            ss["_compra_registrada"] = True
+            meta.evento("Purchase", contenido="paquete", event_id=sid)
         st.warning(rp["mensaje"] + " Si ya tienes tu código, escríbelo en **¿Ya tienes un código de compra?**")
 elif qp.get("pago") == "ok" and not sid and not tiene_pago():
+    if not ss.get("_compra_registrada"):
+        ss["_compra_registrada"] = True
+        meta.evento("Purchase", contenido="paquete")
     st.success("**¡Gracias por tu compra!** Tu código llega a tu correo en 1–2 minutos (revisa también *spam* o "
                "*promociones*). Escríbelo abajo en **¿Ya tienes un código?** para desbloquear tu reporte.")
 
@@ -248,7 +275,7 @@ if DEMO and ss.lectura is None:
     st.info("**Modo demostración.** Usa datos grabados el 24/11/2026. Direcciones disponibles (giro Cafetería, "
             "o Farmacia para la de Oaxaca):  \n• Av. Miguel Hidalgo Pte 300, Centro, Toluca, Estado de Mexico  \n"
             "• Calle Jesus Carranza 200, Moderna de la Cruz, Toluca, Estado de Mexico  \n"
-            "• Calle Hidalgo 5, Centro, Santiago Pinotepa Nacional, Oaxaca  \nCódigo de prueba: REPORTE-TEST"
+            "• Calle Hidalgo 5, Centro, Santiago Pinotepa Nacional, Oaxaca  \nCódigos de prueba: BASICO-TEST, COMPLETO-TEST, PRO-TEST"
             + ("  \nSocio de prueba: abre `?socio=inmobiliaria-demo` y usa el código SOCIO-DEMO-2026" if SOCIOS else ""))
 
 if ss.lectura is None and MODO_SOCIO:
@@ -257,8 +284,10 @@ if ss.lectura is None and MODO_SOCIO:
                 "cliente (cualquier giro) y descarga el PDF con tu logo.")
 elif ss.lectura is None and tiene_pago():
     st.title("Analiza tu siguiente local")
-    st.markdown(f"Tu reporte completo está activo: te quedan **{ss.restantes}** ubicación(es). Cada local que "
-                "analices se agrega a tu PDF con una comparación lado a lado.")
+    _pq = paquete_activo()
+    st.markdown(f"Tu paquete **{_pq.nombre}** está activo: te quedan **{ss.restantes}** ubicación(es)."
+                + (" Cada local que analices se agrega a tu reporte con una comparación lado a lado."
+                   if _pq.tiene(planes.COMPARACION) else ""))
 elif ss.lectura is None and SOCIO:
     st.title(f"Análisis de ubicación · {SOCIO.nombre}")
     st.markdown("Escribe tu código de acceso para empezar.")
@@ -295,8 +324,8 @@ def bloque_codigo():
                     else:
                         st.error(r["mensaje"])
         if tiene_pago():
-            st.caption(f"Reporte completo activo · te quedan {ss.restantes} " + ("reporte(s) este mes." if MODO_SOCIO
-                                                                                 else "ubicación(es)."))
+            st.caption(f"Paquete {paquete_activo().nombre} activo · te quedan {ss.restantes} "
+                       + ("reporte(s) este mes." if MODO_SOCIO else "ubicación(es)."))
 
 
 INICIO = ss.lectura is None and not (ss.get("modo") or qp.get("modo")) and not SOCIO and not tiene_pago()
@@ -388,7 +417,9 @@ def mostrar_giros(ub: Ubicacion, res: dict):
     elif res["poblacion"] < 1500:
         st.warning("Aquí vive poca gente. Si el punto está en una zona de oficinas, comercios o paso, la demanda depende "
                    "de quien trabaja o pasa por ahí, y esta comparación se queda corta.")
-    bloqueado = bool(ss.locales_pagados) and not MODO_SOCIO
+    pq = paquete_activo() if tiene_pago() else paquete_comprado()
+    bloqueado = bool(ss.locales_pagados) and not pq.tiene(planes.GIRO_LIBRE)
+    n_vis = len(res["giros"]) if pq.giros is None else pq.giros
 
     def fila(f, i):
         with st.container(border=True):
@@ -408,11 +439,16 @@ def mostrar_giros(ub: Ubicacion, res: dict):
                                   "atractores, población). Usa tu ubicación gratis o una de tu reporte."):
                     ejecutar_analisis(f["giro"], ub, res["radio"])
 
-    for i, f in enumerate(res["giros"][:6]):
+    for i, f in enumerate(res["giros"][:min(6, n_vis)]):
         fila(f, i + 1)
-    with st.expander(f"Ver los otros {len(res['giros']) - 6} giros"):
-        for i, f in enumerate(res["giros"][6:]):
-            fila(f, i + 7)
+    if n_vis > 6:
+        with st.expander(f"Ver los otros {n_vis - 6} giros"):
+            for i, f in enumerate(res["giros"][6:n_vis]):
+                fila(f, i + 7)
+    elif len(res["giros"]) > n_vis:
+        st.markdown(f"<div class='pq-lock'>🔒 <b>{len(res['giros']) - n_vis} giros más</b> comparados en este punto, "
+                    f"del más al menos conveniente. Se abren desde el paquete <b>Básico (${PRECIOS['basico']:,})</b>."
+                    "</div>", unsafe_allow_html=True)
     with st.expander("¿Cómo se calcula y qué tan confiable es?"):
         st.markdown("**Personas por negocio** = gente que vive a la redonda (INEGI, Censo 2020 por manzana) ÷ negocios "
                     "de ese giro registrados en el DENUE de INEGI (11/2026); si no hay ninguno, contamos 1 para no "
@@ -434,7 +470,8 @@ def mostrar_zonas(ub: Ubicacion, res: dict):
     st.markdown(f"Revisamos {res['evaluadas']} puntos con al menos 2,000 vecinos a {res['captacion']} m. En "
                 f"**{res['municipio'] or 'tu municipio'}** hay en promedio **{mun:,} personas por cada negocio** de tu giro"
                 if mun else f"Revisamos {res['evaluadas']} puntos con al menos 2,000 vecinos.")
-    visibles = len(res["zonas"]) if tiene_pago() else 3
+    pq = paquete_activo() if tiene_pago() else paquete_comprado()
+    visibles = len(res["zonas"]) if pq.zonas is None else min(pq.zonas, len(res["zonas"]))
     components.html(tablero.mapa_zonas_html(ub.lat, ub.lng, res, visibles), height=430)
     for i, z in enumerate(res["zonas"][:visibles]):
         with st.container(border=True):
@@ -452,7 +489,12 @@ def mostrar_zonas(ub: Ubicacion, res: dict):
                              help="Abre el tablero completo en el centro de esta zona. Después puedes mover el punto."):
                     ejecutar_analisis(res["giro"], ub, 500, punto=(z["lat"], z["lng"]), ub_original=ub)
     if len(res["zonas"]) > visibles:
-        st.info(f"🔒 {len(res['zonas']) - visibles} zonas más con el reporte completo ({PRECIO}).")
+        faltan = len(res["zonas"]) - visibles
+        sig = ("el paquete <b>Básico (${:,})</b> abre 3 y el <b>Completo (${:,})</b> abre todas".format(
+            PRECIOS["basico"], PRECIOS["completo"]) if visibles < 3 else
+            "el paquete <b>Completo (${:,})</b> abre todas".format(PRECIOS["completo"]))
+        st.markdown(f"<div class='pq-lock'>🔒 <b>{faltan} zona(s) más</b> con buena oportunidad para tu giro: {sig}."
+                    "</div>", unsafe_allow_html=True)
     with st.expander("¿Cómo se calcula?"):
         st.markdown(f"Dividimos el área en puntos cada 350 m. Para cada punto contamos la gente que vive a "
                     f"{res['captacion']} m (INEGI, Censo 2020) y los negocios de tu giro registrados en el DENUE (INEGI, "
@@ -487,6 +529,9 @@ if ss.lectura is None:
                                            "application/pdf", use_container_width=True)
         if INICIO:
             st.write("")
+            with st.expander("Paquetes y precios: qué incluye cada uno"):
+                st.markdown(planes.tabla_html("gratis", PRECIOS, ligas_compra()), unsafe_allow_html=True)
+                st.caption("Empieza gratis: el paquete lo eliges después de ver tu primer resultado.")
             bloque_codigo()
         st.stop()
 
@@ -509,14 +554,14 @@ if ss.lectura is None:
         opciones = list(GIROS.keys())
         if "giro_sel" not in ss:
             ss.giro_sel = ss.giro
-        bloqueado = bool(ss.locales_pagados) and not MODO_SOCIO   # el socio analiza cualquier giro
+        bloqueado = bool(ss.locales_pagados) and not paquete_comprado().tiene(planes.GIRO_LIBRE)
         if bloqueado:
             ss.giro_sel = ss.locales_pagados[0].giro_key
         giro = st.selectbox("Giro", opciones, index=None, key="giro_sel", disabled=bloqueado,
                             format_func=lambda k: GIROS[k]["nombre"], placeholder="Elige tu giro",
                             label_visibility="collapsed")
         if bloqueado:
-            st.caption("Tu reporte compara locales del mismo giro. Para otro giro necesitas un código nuevo.")
+            st.caption("Tu paquete compara locales del mismo giro. Para mezclar giros está el paquete Pro.")
         else:
             st.caption("¿No aparece tu giro? Elige el más parecido o "
                        f"[escríbenos]({contacto_link('Mi giro no aparece en 4site')}) y lo revisamos.")
@@ -580,8 +625,11 @@ if ss.lectura is None:
                        "**Da clic en el mapa sobre el local exacto** si el punto no está bien. Analizamos el punto "
                        "marcado, no solo la dirección escrita.")
         if ss.modo == "zonas":
-            radio = st.radio("¿Qué tan lejos buscamos?", list(RADIOS_BUSQUEDA), index=1,
+            radios_ok = [r for r in RADIOS_BUSQUEDA if r < 5000 or paquete_activo().tiene(planes.ZONAS_5KM)]
+            radio = st.radio("¿Qué tan lejos buscamos?", radios_ok, index=1,
                              format_func=lambda r: RADIOS_BUSQUEDA[r], horizontal=True, key="radio_busqueda")
+            if len(radios_ok) < len(RADIOS_BUSQUEDA):
+                st.caption(f"Búsqueda a 5 km: paquete Pro (${PRECIOS['pro']:,}).")
         else:
             radio = st.radio("Área de estudio", list(RADIOS), index=list(RADIOS).index(ss.get("radio", 500)),
                              format_func=lambda r: RADIOS[r], horizontal=True, key="radio_previo",
@@ -675,11 +723,15 @@ def vista(l, radio):
 
 
 base = ss.lectura
-completo = any(l.uid == base.uid for l in ss.locales_pagados)
+completo = any(l.uid == base.uid for l in ss.locales_pagados)   # este local se analizó con un paquete pagado
+PQ = paquete_comprado() if completo else planes.PLANES["gratis"]
 g = GIROS[base.giro_key]
+# En la versión gratis estas ventanas muestran su número, pero su explicación queda cerrada
+CERRADAS = set() if completo else {"atractores", "poblacion", "renta", "visita", "negocios"}
 
 st.markdown(db.CSS, unsafe_allow_html=True)
-etiqueta_plan = (f"{SOCIO.nombre} · plan {SOCIO.plan}" if MODO_SOCIO else "Reporte completo" if completo else "Vista gratis")
+etiqueta_plan = (f"{SOCIO.nombre} · plan {SOCIO.plan}" if MODO_SOCIO else f"Paquete {PQ.nombre}" if completo
+                 else "Vista gratis")
 st.markdown(db.encabezado(base, etiqueta_plan), unsafe_allow_html=True)
 cr1, cr2 = st.columns([1.3, 2])
 with cr1:
@@ -705,18 +757,17 @@ if R != base.radio:
     st.rerun()
 
 lec = vista(base, base.radio)
-VIS_COMP = len(lec.competidores) if completo else 3
-riesgos_vis = lec.riesgos if completo else lec.riesgos[:2]
+VIS_COMP = len(lec.competidores) if PQ.competidores is None else PQ.competidores
 cb1, cb2 = st.columns([1, 3])
 with cb1:
     if st.button("← Revisar otra ubicación", use_container_width=True):
         ss.lectura, ss.candidatos = None, None
         st.rerun()
 with cb2:
-    if not completo and not ss.locales_pagados and not SOCIO:
-        st.markdown(f"<div style='padding-top:6px' class='fs-muted'>Estás en la vista gratis. El reporte completo "
-                    f"({PRECIO}, hasta {UBICACIONES_INCLUIDAS} locales) desbloquea toda la competencia, todos los "
-                    "riesgos, la lista de visita y el PDF. <a href='#reporte'>Ver qué incluye ↓</a></div>",
+    if not completo and not SOCIO:
+        st.markdown(f"<div style='padding-top:6px' class='fs-muted'>Estás en la <b>vista gratis</b>: ves el veredicto y "
+                    "el número de cada ventana. La explicación, toda la competencia, quién vive cerca, la calculadora "
+                    f"y el PDF se abren desde <b>${PRECIOS['basico']:,}</b>. <a href='#paquetes'>Ver paquetes ↓</a></div>",
                     unsafe_allow_html=True)
 
 for a in lec.avisos:
@@ -730,7 +781,15 @@ if denue.disponible():
     except Exception:
         neg = None
 neg_html, neg_res = tablero.negocios_ventana(neg, lec)
-VENTANAS = {v["clave"]: v for v in tablero.ventanas(lec, completo, VIS_COMP, neg_html, neg_res)}
+VENTANAS = {v["clave"]: v for v in tablero.ventanas(lec, completo, VIS_COMP, neg_html, neg_res,
+                                                    limite_lista=None if completo else PQ.riesgos)}
+_TEASER = {"atractores": "escuelas, oficinas, transporte… se abre desde Básico",
+           "poblacion": f"personas a {lec.radio} m · edades y nivel socioeconómico desde Básico",
+           "renta": "cuántos clientes al día necesitas · desde Básico",
+           "visita": "qué revisar en la calle y qué preguntar · desde Básico",
+           "negocios": "registrados en INEGI · lista y empleadores grandes desde Básico"}
+for _k in CERRADAS & set(VENTANAS):
+    VENTANAS[_k]["sub"] = _TEASER[_k]
 st.markdown(tablero.CSS, unsafe_allow_html=True)
 
 
@@ -769,7 +828,18 @@ def abrir(clave):
     titulo = v["titulo"] if v else "Cómo leer el mapa"
 
     def cuerpo():
-        if clave == "mapa":
+        if clave in CERRADAS:
+            st.markdown(planes.candado_html(clave, PRECIOS), unsafe_allow_html=True)
+            lg = ligas_compra()
+            b1, b2 = st.columns(2)
+            with b1:
+                st.link_button(f"Básico · ${PRECIOS['basico']:,} · 1 local", lg["basico"], use_container_width=True)
+            with b2:
+                st.link_button(f"Completo · ${PRECIOS['completo']:,} · 3 locales", lg["completo"], type="primary",
+                               use_container_width=True)
+            st.caption("Pago único con tarjeta en Stripe. Al volver, tu paquete se activa solo; también recibes un "
+                       "código por correo.")
+        elif clave == "mapa":
             st.markdown(tablero.interp_mapa(lec), unsafe_allow_html=True)
         elif v.get("calc"):
             _dialogo_calculo(v)
@@ -781,7 +851,8 @@ def abrir(clave):
 def ventana(clave):
     v = VENTANAS[clave]
     st.markdown(tablero.ventana_html(v, boton=False), unsafe_allow_html=True)
-    if st.button("Ver qué significa →", key=f"ab_{clave}_{lec.uid}", use_container_width=True):
+    if st.button("🔒 Ver qué significa" if clave in CERRADAS else "Ver qué significa →", key=f"ab_{clave}_{lec.uid}",
+                 use_container_width=True):
         abrir(clave)
 
 
@@ -805,7 +876,7 @@ for i in range(0, len(resto), 4):
             ventana(k)
 
 # ── Comparación y reporte ──
-if len(ss.locales_pagados) >= 2:
+if len(ss.locales_pagados) >= 2 and paquete_comprado().tiene(planes.COMPARACION):
     st.markdown("<div class='db-sec'>Comparación</div>", unsafe_allow_html=True)
     st.markdown(db.tabla_comparacion([vista(l, l.radio) for l in ss.locales_pagados]), unsafe_allow_html=True)
 
@@ -843,14 +914,19 @@ if ss.locales_pagados:
         st.download_button(f"Descargar PDF ({n} ubicación{'es' if n > 1 else ''})", pdf, nombre_arch + ".pdf",
                            "application/pdf", type="primary", use_container_width=True)
     with dp2:
-        try:
-            ppt = generar_pptx(vistas_pagadas, calcs, marca=marca)
-            st.download_button("Descargar presentación (PowerPoint)", ppt, nombre_arch + ".pptx",
-                               "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                               use_container_width=True,
-                               help="Para presentar a tu socio, familia o inversionista. Mismos datos que el PDF.")
-        except Exception:
-            st.caption("No pudimos preparar la presentación; el PDF tiene la misma información.")
+        if not paquete_comprado().tiene(planes.PPTX):
+            st.markdown(f"<div class='fs-muted' style='padding-top:8px'>La presentación en PowerPoint y la "
+                        f"comparación de locales vienen en el paquete Completo (${PRECIOS['completo']:,}).</div>",
+                        unsafe_allow_html=True)
+        else:
+            try:
+                ppt = generar_pptx(vistas_pagadas, calcs, marca=marca)
+                st.download_button("Descargar presentación (PowerPoint)", ppt, nombre_arch + ".pptx",
+                                   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                   use_container_width=True,
+                                   help="Para presentar a tu socio, familia o inversionista. Mismos datos que el PDF.")
+            except Exception:
+                st.caption("No pudimos preparar la presentación; el PDF tiene la misma información.")
     if MODO_SOCIO:
         st.caption(f"Te quedan **{ss.restantes}** reporte(s) este mes. Cada local que analices se agrega a este PDF; "
                    "para otro cliente, empieza un reporte nuevo.")
@@ -858,38 +934,27 @@ if ss.locales_pagados:
             ss.locales_pagados, ss.lectura, ss.candidatos = [], None, None
             st.rerun()
     elif ss.restantes > 0:
-        st.info(f"Te quedan **{ss.restantes}** ubicación(es). Analiza otro local con el mismo giro y aparecerá una "
-                "comparación lado a lado.")
+        st.info(f"Te quedan **{ss.restantes}** ubicación(es)."
+                + (" Analiza otro local y aparecerá una comparación lado a lado."
+                   if paquete_comprado().tiene(planes.COMPARACION) else ""))
     if not completo:
-        st.caption("Esta ubicación se analizó en modo gratis y no está en tu PDF. Vuelve a analizarla con tu código "
-                   "para incluirla.")
+        st.caption("Esta ubicación se analizó en modo gratis y no está en tu reporte. Vuelve a analizarla con tu "
+                   "código para incluirla.")
 elif SOCIO:
     st.info(f"Escribe el código de acceso de {SOCIO.nombre} arriba para analizar con reporte completo y "
             "descargar el PDF con tu logo.")
 else:
-    cpa, cpb = st.columns([1.4, 1], gap="large")
-    with cpa:
-        st.markdown(f"""
-<div class='fs-lock'>
-<b>Reporte completo · {PRECIO}</b> · pago único<br>
-<span style='font-size:.92rem'>
-✓ Hasta {UBICACIONES_INCLUIDAS} locales del mismo giro, con comparación lado a lado<br>
-✓ Toda la competencia en el mapa y en la lista, con calificación y reseñas<br>
-✓ Todos los riesgos detectados y cómo comprobarlos<br>
-✓ Lista completa para tu visita y preguntas para el dueño del local<br>
-✓ PDF para llevar a la visita y presentación en PowerPoint para tu socio, familia o inversionista
-</span><br>
-<span class='fs-muted'>Recibes tu código por correo en 1–2 minutos. No incluye pronóstico de ventas: te ayudamos a
-decidir con lo que sí se puede comprobar.</span>
-</div>""", unsafe_allow_html=True)
-    with cpb:
-        if LINK_PAGO:
-            st.link_button(f"Obtener reporte completo · {PRECIO}", LINK_PAGO, type="primary",
-                           use_container_width=True)
-        else:
-            st.link_button("Quiero el reporte completo", contacto_link("Quiero el reporte completo de 4site"),
-                           type="primary", use_container_width=True)
-        st.caption("¿Ya pagaste? Escribe tu código arriba en **¿Ya tienes un código de compra?**")
+    st.markdown(f"<div class='fs-muted'>El reporte en PDF se descarga desde el paquete Básico (${PRECIOS['basico']:,}) "
+                f"y la presentación en PowerPoint desde el Completo (${PRECIOS['completo']:,}).</div>",
+                unsafe_allow_html=True)
+
+if not SOCIO:
+    st.markdown("<div id='paquetes' class='mk-sec' style='margin-top:1.6rem'>Elige tu paquete</div>",
+                unsafe_allow_html=True)
+    st.markdown(planes.tabla_html(paquete_comprado().clave, PRECIOS, ligas_compra()), unsafe_allow_html=True)
+    st.caption("Pago único con tarjeta en Stripe, sin suscripción. Al volver se activa solo y también recibes un código "
+               "por correo. ¿Ya pagaste? Escribe tu código arriba en **¿Ya tienes un código de compra?** "
+               "Ningún paquete incluye pronóstico de ventas: te ayudamos a decidir con lo que sí se puede comprobar.")
 
 st.divider()
 st.markdown("<span class='fs-muted'><b>Límites de este análisis.</b> " + " ".join(lec.limites) +

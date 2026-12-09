@@ -1,4 +1,6 @@
-# Activar el Reporte completo de $299 (hasta 3 locales)
+# Activar el cobro en Stripe
+
+> **Actualización 09/12/2026:** ahora hay 3 paquetes de pago (Básico $149, Completo $299, Pro $899). Los pasos de abajo siguen sirviendo (clave restringida, redirección, pruebas), pero crea **una liga por paquete** y usa los nombres de Secrets de `docs/PAQUETES.md`. `STRIPE_LINK_REPORTE` sigue funcionando como liga del Completo.
 
 La app nueva ya muestra **$299 MXN · hasta 3 locales** por defecto. Lo único que falta es el cobro. Son 4 pasos y los haces tú (yo no creo cobros).
 

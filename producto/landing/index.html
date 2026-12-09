@@ -124,29 +124,36 @@ function irApp(origen){ try{ fbq('track','Lead',{content_name:origen}); }catch(e
   </section>
 
   <section>
-    <h2>Gratis y reporte completo</h2>
+    <h2>Paquetes</h2>
+    <p class="nota">Empieza gratis. Si el local vale la pena, eliges tu paquete. Pago único, sin suscripción.</p>
     <table>
-      <tr><th></th><th>Gratis</th><th>Reporte completo</th></tr>
-      <tr><td>Lectura del local (favorable, con reservas o desfavorable) y cómo se calculó</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Mapa con competencia y lugares que atraen clientes</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Calculadora: cuánto necesitas vender para pagar el local</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Competidores con distancia, calificación y reseñas</td><td>3 más cercanos</td><td>Todos (hasta 20)</td></tr>
-      <tr><td>Riesgos detectados</td><td>Los 2 principales</td><td>Todos</td></tr>
-      <tr><td>Lista para tu visita y preguntas para el dueño del local</td><td>3 puntos</td><td>Completa</td></tr>
-      <tr><td>Comparación lado a lado</td><td>—</td><td>Hasta 3 locales</td></tr>
-      <tr><td>PDF para llevar a la visita o compartir</td><td>—</td><td>✓</td></tr>
+      <tr><th></th><th>Gratis</th><th>Básico<br>$149</th><th>Completo<br>$299 ★</th><th>Pro<br>$899</th></tr>
+      <tr><td>Locales que puedes analizar</td><td>Vista previa de 1</td><td>1</td><td>3 del mismo giro</td><td>8, cualquier giro</td></tr>
+      <tr><td>Veredicto e Índice 4site</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Competencia con nombre, calificación y reseñas</td><td>3 más cercanos</td><td>Toda</td><td>Toda</td><td>Toda</td></tr>
+      <tr><td>Ventajas y riesgos</td><td>1 y 1</td><td>Todos</td><td>Todos</td><td>Todos</td></tr>
+      <tr><td>Explicación de cada ventana del tablero</td><td>Solo diagnóstico y competencia</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Quién vive cerca: edades, hogares y nivel socioeconómico (INEGI)</td><td>Solo el número de personas</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Negocios registrados en INEGI y empleadores grandes</td><td>—</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Calculadora: cuántos clientes al día necesitas para pagar la renta</td><td>—</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Lista para la visita y preguntas para el dueño</td><td>—</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td>¿Qué negocio pongo aquí? (15 giros comparados)</td><td>Los 3 mejores</td><td>Los 15</td><td>Los 15</td><td>Los 15</td></tr>
+      <tr><td>¿Dónde abrir? Zonas con más oportunidad</td><td>La mejor</td><td>3</td><td>8</td><td>8, hasta 5 km</td></tr>
+      <tr><td>Reporte en PDF</td><td>—</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Comparación lado a lado y presentación en PowerPoint</td><td>—</td><td>—</td><td>✓</td><td>✓</td></tr>
     </table>
     <div class="grid" style="margin-top:18px;">
       <div class="card destacado">
-        <div class="precio">$299 <span style="font-size:16px;font-weight:600;">MXN</span></div>
-        <div>Pago único · hasta 3 locales del mismo giro</div>
-        <p class="nota">Pago seguro con tarjeta. Tu código llega por correo en 1–2 minutos.</p>
+        <div class="precio">$299 <span style="font-size:16px;font-weight:600;">MXN · Completo</span></div>
+        <div>El más elegido: hasta 3 locales con comparación, PDF y PowerPoint.</div>
+        <p class="nota">Pago seguro con tarjeta en Stripe. Se activa al volver a la app y tu código llega por correo.</p>
         <a class="btn btn-1" href="https://4site-app-mx.streamlit.app/" onclick="irApp('precio')">Empezar gratis</a>
       </div>
       <div class="card">
-        <b>¿Necesitas algo más profundo?</b>
-        <p style="margin:6px 0 0;">Estudios a la medida: demanda de un servicio específico, varias zonas, mapas de área de influencia y presentación para socios o inversionistas.</p>
-        <p style="margin:8px 0 0;"><a href="mailto:hola@4site.mx?subject=Estudio%20a%20la%20medida">Pide una cotización</a></p>
+        <b>¿Inmobiliaria o asesor?</b>
+        <p style="margin:6px 0 0;">Reportes con tu logo para tus clientes, por mes. <a href="inmobiliarias.html">Ver planes para inmobiliarias</a>.</p>
+        <b style="display:block;margin-top:12px;">¿Algo más profundo?</b>
+        <p style="margin:6px 0 0;">Estudios a la medida: demanda específica, varias zonas o presentación para inversionistas. <a href="mailto:hola@4site.mx?subject=Estudio%20a%20la%20medida">Pide una cotización</a>.</p>
       </div>
     </div>
   </section>
@@ -165,7 +172,7 @@ function irApp(origen){ try{ fbq('track','Lead',{content_name:origen}); }catch(e
     <h2>Preguntas frecuentes</h2>
     <details><summary>¿De dónde salen los datos?</summary><p>Competidores, calificaciones, reseñas, escuelas, transporte y plazas vienen de Google Maps, consultados en el momento. El contexto general del municipio viene de una tabla basada en el Censo 2020 del INEGI y se marca como referencia aproximada. Cada dato dice si es observado, estimado o interpretación nuestra.</p></details>
     <details><summary>¿Funciona en mi ciudad?</summary><p>Funciona en cualquier dirección de México. En zonas donde Google Maps tiene pocos negocios registrados (pueblos o colonias nuevas) te avisamos que la cobertura es limitada y que la visita pesa más.</p></details>
-    <details><summary>¿Qué recibo exactamente si pago?</summary><p>Un código por correo que desbloquea el reporte completo para hasta 3 locales del mismo giro: todos los competidores, todos los riesgos, la lista completa para tu visita, preguntas para el dueño, comparación y un PDF descargable. <a href="reporte_muestra_4site.pdf" target="_blank">Mira un ejemplo</a>.</p></details>
+    <details><summary>¿Qué recibo exactamente si pago?</summary><p>Al pagar en Stripe vuelves a la app con tu paquete activo, y también te llega un código por correo. Con el <b>Básico ($149)</b> se abre todo el tablero de 1 local y su PDF. Con el <b>Completo ($299)</b>, lo mismo para hasta 3 locales del mismo giro, más la comparación lado a lado y la presentación en PowerPoint. El <b>Pro ($899)</b> sirve para hasta 8 locales de cualquier giro y busca zonas hasta 5 km. <a href="reporte_muestra_4site.pdf" target="_blank">Mira un ejemplo</a>.</p></details>
     <details><summary>¿Me dice si mi negocio va a funcionar?</summary><p>No. Nadie puede saberlo con un mapa. Te muestra señales a favor y en contra que se pueden observar y qué comprobar en persona para decidir mejor.</p></details>
     <details><summary>¿Cuánto tarda?</summary><p>Menos de un minuto por ubicación. Si la app tarda en abrir la primera vez, espera unos segundos: se está encendiendo.</p></details>
     <details><summary>Pagué y no me llegó el código</summary><p>Revisa spam o promociones. Si en 10 minutos no llega, escríbenos a <a href="mailto:hola@4site.mx">hola@4site.mx</a> con el correo con que pagaste.</p></details>

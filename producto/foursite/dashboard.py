@@ -255,7 +255,7 @@ def tarjeta_veredicto(lec) -> str:
 def tarjeta_lista(titulo: str, items: list, simbolo: str, color: str, ocultos: int = 0) -> str:
     li = "".join(f"<div class='db-li'><span class='i' style='color:{color}'>{simbolo}</span><span>{_md(x)}</span></div>"
                  for x in items)
-    lock = f"<div class='db-lock'>🔒 {ocultos} más en el reporte completo</div>" if ocultos else ""
+    lock = f"<div class='db-lock'>🔒 {ocultos} más desde el paquete Básico</div>" if ocultos else ""
     return _una_linea(f"<div class='db-card'><div class='db-h'>{e(titulo)} {tag('int')}</div>{li}{lock}</div>")
 
 
@@ -274,7 +274,7 @@ def tarjeta_competencia(lec, visibles: int) -> str:
                        f"{res}{extra}</div></div><div class='rt' style='color:{col}'>"
                        f"{f'{c.calificacion:.1f}★' if c.calificacion else '—'}</div></div>")
         if len(cs) > visibles:
-            cuerpo += f"<div class='db-lock'>🔒 {len(cs) - visibles} competidor(es) más en el reporte completo</div>"
+            cuerpo += f"<div class='db-lock'>🔒 {len(cs) - visibles} competidor(es) más desde el paquete Básico</div>"
     return _una_linea(f"<div class='db-card'><div class='db-h'>Tu competencia <small>{len(cs)} a {_r(lec)}</small></div>"
                       f"{cuerpo}<div class='db-note'>Verde: 4.3★ o más · Ámbar: 3.8–4.2 · Rojo: menos de 3.8 · "
                       f"Gris: sin calificación. {tag('obs')}</div></div>")
@@ -383,7 +383,7 @@ def tarjeta_demografia(lec, completo: bool) -> str:
         leyenda = "".join(f"<span><i style='background:{colores.get(n)}'></i>{e(n)} {v:.0f}%</span>"
                           for n, v in d.nse["reparto"].items() if v > 0)
         detalle = (f"<div class='db-stack'>{barra}</div><div class='db-leg'>{leyenda}</div>" if completo else
-                   "<div class='db-lock'>🔒 En el reporte completo: qué parte de los hogares está en cada nivel.</div>")
+                   "<div class='db-lock'>🔒 Desde el paquete Básico: qué parte de los hogares está en cada nivel.</div>")
         nse_html = (f"<div style='margin-top:12px;border-top:1px dashed #E3E8EF;padding-top:10px'>"
                     f"<div class='db-note' style='margin:0 0 4px;font-weight:700;color:#5C6B7A'>NIVEL SOCIOECONÓMICO "
                     f"ESTIMADO {tag('est')}</div><div style='display:flex;align-items:baseline;gap:10px'>"
@@ -396,7 +396,7 @@ def tarjeta_demografia(lec, completo: bool) -> str:
     if not completo:
         return _una_linea(f"""
 <div class='db-card'><div class='db-h'>¿Quién vive alrededor? <small>INEGI, Censo 2020 por manzana</small></div>{kpis}{nse_html}
-<div class='db-lock'>🔒 En el reporte completo: edades de la gente que vive cerca y señales de poder de compra
+<div class='db-lock'>🔒 Desde el paquete Básico: edades de la gente que vive cerca y señales de poder de compra
 (internet, auto, computadora, escolaridad), comparadas con el promedio de tu municipio.</div></div>""")
     mx = max([v for v in d.edades.values() if v] or [1])
     edades = "".join(f"<div class='db-hb' style='grid-template-columns:70px 1fr 44px'><span>{e(k)}</span>"
@@ -551,7 +551,7 @@ const G={
  comp:L.layerGroup(), atr:L.layerGroup()};
 D.comp.forEach((c,i)=>{const visible=i<D.visibles;
  L.marker([c.lat,c.lng],{icon:L.divIcon({className:'',html:`<div class="pin" style="background:${col(c.r)}">${visible?i+1:''}</div>`,iconSize:[22,22],iconAnchor:[11,11]})})
- .bindPopup(visible?`<b>${esc(c.n)}</b><br>${c.r?c.r+' ★':'Sin calificación'} · ${c.rv?c.rv.toLocaleString('es-MX')+' reseñas':'sin reseñas'}<br>A ${c.d} m de tu local`:`Competidor a ${c.d} m<br><b>🔒 Nombre y datos en el reporte completo</b>`).addTo(G.comp);});
+ .bindPopup(visible?`<b>${esc(c.n)}</b><br>${c.r?c.r+' ★':'Sin calificación'} · ${c.rv?c.rv.toLocaleString('es-MX')+' reseñas':'sin reseñas'}<br>A ${c.d} m de tu local`:`Competidor a ${c.d} m<br><b>🔒 Nombre y datos en el paquete Básico</b>`).addTo(G.comp);});
 D.atr.forEach(a=>L.circleMarker([a.lat,a.lng],{radius:5,color:'#fff',weight:1.5,fillColor:'#7C5CD6',fillOpacity:.95})
  .bindTooltip(`${esc(a.n)}<br><span style="color:#5C6B7A">${esc(a.c)} · ${a.d} m</span>`).addTo(G.atr));
 const LAY=[{k:'area',l:'Área analizada',on:true},{k:'comp',l:'Competencia ('+D.comp.length+')',on:true},{k:'atr',l:'Lo que atrae gente ('+D.atr.length+')',on:true},{k:'iso',l:'Tiempo a pie 5·10·15 min',on:false},{k:'cerca',l:'Demasiado cerca',on:false}];

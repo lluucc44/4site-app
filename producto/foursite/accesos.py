@@ -4,8 +4,8 @@ y medición server-side para Meta (Conversions API).
 Cambios frente a la app anterior:
 - Un uso se descuenta solo cuando el reporte de una ubicación se genera con éxito,
   no al escribir el código.
-- Cualquier plan pagado (básico, pro, premium, zona, reporte) desbloquea el reporte completo;
-  lo único que cambia es cuántas ubicaciones incluye.
+- Cada código o pago corresponde a un paquete (foursite/planes.py: básico, completo, pro);
+  los códigos vendidos antes se traducen al paquete equivalente.
 - El token de Meta nunca se envía al navegador y el código de prueba es opcional.
 """
 from __future__ import annotations
@@ -17,10 +17,12 @@ import uuid
 
 import requests
 
+from . import planes as P
+
 USOS_POR_PLAN = {"basic": 1, "basico": 1, "pro": 2, "premium": 3, "premium2": 3, "zona_elite": 3,
-                 "reporte": 3, "reporte3": 3}
-CODIGOS_PRUEBA = {"BASIC-TEST": "basic", "PRO-TEST": "pro", "PREM-TEST": "premium",
-                  "ZONA-TEST": "premium2", "REPORTE-TEST": "reporte"}
+                 "reporte": 3, "reporte3": 3, "completo": 3}
+CODIGOS_PRUEBA = {"BASICO-TEST": "basico", "BASIC-TEST": "basico", "REPORTE-TEST": "completo",
+                  "COMPLETO-TEST": "completo", "PRO-TEST": "pro", "PREM-TEST": "pro", "ZONA-TEST": "pro"}
 
 
 class Accesos:
@@ -49,10 +51,18 @@ class Accesos:
     @staticmethod
     def _usos_maximos(codigo: str, plan: str) -> int:
         c = codigo.upper()
-        for pref, n in (("4SITE-299-", 3), ("4SITE-349-", 3), ("4SITE-99-", 1), ("4SITE-499-", 2), ("4SITE-999-", 3)):
+        for pref, _, n in P.PREFIJOS:
             if c.startswith(pref):
                 return n
-        return USOS_POR_PLAN.get(plan, 1)
+        return USOS_POR_PLAN.get(plan, P.plan(plan).ubicaciones)
+
+    @staticmethod
+    def _paquete(codigo: str, plan: str) -> str:
+        c = codigo.upper()
+        for pref, paquete, _ in P.PREFIJOS:
+            if c.startswith(pref):
+                return paquete
+        return P.normalizar(plan)
 
     def _conteo(self) -> dict:
         try:
@@ -72,13 +82,14 @@ class Accesos:
             return {"ok": False, "mensaje": "No encontramos ese código. Revisa que esté completo (incluye guiones) "
                                             "o escríbenos a hola@4site.mx con tu comprobante de pago."}
         maximo = 99 if es_prueba else self._usos_maximos(c, plan)
+        plan = self._paquete(c, plan)
         usados = 0 if es_prueba else self._conteo().get(c, 0)
         restantes = max(0, maximo - usados)
         if restantes <= 0:
             return {"ok": False, "plan": plan, "restantes": 0,
                     "mensaje": "Este código ya se usó en todas las ubicaciones que incluía."}
         return {"ok": True, "plan": plan, "restantes": restantes, "maximo": maximo, "prueba": es_prueba,
-                "mensaje": f"Código válido. Te quedan {restantes} ubicación(es) por analizar con reporte completo."}
+                "mensaje": f"Código válido: paquete {P.PLANES[plan].nombre}. Te quedan {restantes} ubicación(es)."}
 
     def consumir(self, codigo: str):
         c = (codigo or "").strip().upper()
@@ -106,10 +117,12 @@ class PagosStripe:
     API = "https://api.stripe.com/v1"
     CAMPO_USOS = "4site_ubicaciones_usadas"
 
-    def __init__(self, clave: str = "", monto_minimo_centavos: int = 29900, moneda: str = "mxn",
-                 ubicaciones: int = 3, demo: bool = False):
+    def __init__(self, clave: str = "", monto_minimo_centavos: int = 14900, moneda: str = "mxn",
+                 ubicaciones: int | None = None, demo: bool = False, precios: dict | None = None):
+        """precios: {"basico": 149, "completo": 299, "pro": 899}. El paquete se decide por lo que se pagó.
+        ubicaciones: si se da, sustituye las del paquete (compatibilidad con un solo plan)."""
         self.clave, self.minimo, self.moneda = clave, monto_minimo_centavos, moneda.lower()
-        self.ubicaciones, self.demo = ubicaciones, demo
+        self.ubicaciones, self.demo, self.precios = ubicaciones, demo, precios
         self._demo_usos: dict = {}
 
     @property
@@ -135,7 +148,7 @@ class PagosStripe:
             return {"ok": False, "mensaje": "El enlace de regreso de Stripe no es válido."}
         if self.demo and sid.startswith("cs_demo"):
             usados = self._demo_usos.get(sid, 0)
-            return self._resultado(sid, usados)
+            return self._resultado(sid, usados, "completo")
         if not self.clave:
             return {"ok": False, "mensaje": "El pago se recibió, pero el desbloqueo automático no está configurado. "
                                             "Tu código llega por correo en 1–2 minutos."}
@@ -149,19 +162,22 @@ class PagosStripe:
         if s.get("payment_status") != "paid":
             return {"ok": False, "mensaje": "Stripe todavía no confirma el pago. Recarga la página en un minuto."}
         if (s.get("currency") or "").lower() != self.moneda or (s.get("amount_total") or 0) < self.minimo:
-            # Evita que un pago de un enlace viejo más barato desbloquee el reporte de 3 locales
-            return {"ok": False, "mensaje": "Este pago no corresponde al reporte completo. Si crees que es un error, "
-                                            "escríbenos con tu comprobante."}
+            # Evita que un pago de un enlace viejo más barato desbloquee un paquete
+            return {"ok": False, "mensaje": "Este pago no corresponde a ningún paquete actual. Si crees que es un "
+                                            "error, escríbenos con tu comprobante."}
+        paquete = P.por_monto(s.get("amount_total") or 0, self.precios) or "basico"
         pi = s.get("payment_intent") or {}
         usados = int((pi.get("metadata") or {}).get(self.CAMPO_USOS, 0) or 0)
-        return self._resultado(sid, usados)
+        return self._resultado(sid, usados, paquete)
 
-    def _resultado(self, sid: str, usados: int) -> dict:
-        restantes = max(0, self.ubicaciones - usados)
+    def _resultado(self, sid: str, usados: int, paquete: str) -> dict:
+        total = self.ubicaciones or P.PLANES[paquete].ubicaciones
+        restantes = max(0, total - usados)
         if not restantes:
             return {"ok": False, "restantes": 0, "mensaje": "Este pago ya se usó en todas las ubicaciones que incluía."}
-        return {"ok": True, "codigo": f"STRIPE:{sid}", "restantes": restantes, "plan": "reporte",
-                "mensaje": f"¡Pago confirmado! Tu reporte completo está activo: te quedan {restantes} ubicación(es)."}
+        return {"ok": True, "codigo": f"STRIPE:{sid}", "restantes": restantes, "plan": paquete,
+                "mensaje": f"¡Pago confirmado! Paquete {P.PLANES[paquete].nombre} activo: te quedan "
+                           f"{restantes} ubicación(es)."}
 
     def consumir(self, codigo: str) -> bool:
         sid = codigo.split(":", 1)[1] if self.es_codigo(codigo) else ""
