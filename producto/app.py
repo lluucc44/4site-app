@@ -64,7 +64,7 @@ def cfg(nombre, defecto=""):
 # Paquetes (foursite/planes.py). Precios y ligas de Stripe se cambian en Secrets.
 PRECIOS = {"basico": int(float(cfg("PRECIO_BASICO", "149") or 149)),
            "completo": int(float(cfg("PRECIO_COMPLETO", "") or cfg("PRECIO_REPORTE_VALOR", "299") or 299)),
-           "pro": int(float(cfg("PRECIO_PRO", "899") or 899))}
+           "pro": int(float(cfg("PRECIO_PRO", "999") or 999))}
 LIGAS_STRIPE = {"basico": cfg("STRIPE_LINK_BASICO", ""),
                 "completo": cfg("STRIPE_LINK_COMPLETO", "") or cfg("STRIPE_LINK_REPORTE", ""),
                 "pro": cfg("STRIPE_LINK_PRO", "")}

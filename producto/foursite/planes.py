@@ -7,7 +7,7 @@ Escalera pensada para que el Completo sea la compra natural:
 - Gratis contesta "¿vale la pena investigar este local?" y deja ver qué hay detrás de cada ventana.
 - Básico ($149) abre todo para UN local: decisión rápida y barata.
 - Completo ($299) cuesta el doble y da el triple de locales + comparación + PowerPoint.
-- Pro ($899) es el único que abre "¿Dónde abrir o reubicarme?" (las 8 zonas), además de muchos locales y
+- Pro ($999) es el único que abre "¿Dónde abrir o reubicarme?" (las 8 zonas), además de muchos locales y
   cualquier giro. Los demás ven solo la mejor zona como muestra.
 """
 from __future__ import annotations
@@ -89,7 +89,7 @@ PLANES: dict[str, Plan] = {
         no_incluye=("Locales de giros distintos", "¿Dónde abrir o reubicarme?: las 8 zonas"),
         secret_link="STRIPE_LINK_COMPLETO"),
     "pro": Plan(
-        "pro", "Pro", 899, 8, _BASICAS | {PPTX, COMPARACION, GIRO_LIBRE, ZONAS_5KM}, competidores=None,
+        "pro", "Pro", 999, 8, _BASICAS | {PPTX, COMPARACION, GIRO_LIBRE, ZONAS_5KM}, competidores=None,
         riesgos=None, giros=None, zonas=None,
         para_quien="Vas a abrir varias sucursales, inviertes o buscas en toda la ciudad.",
         incluye=("Todo lo del Completo para hasta 8 locales",
@@ -113,9 +113,9 @@ _EQUIVALENCIAS = {"basic": "basico", "basico": "basico", "pro": "completo", "rep
                   "zona_elite": "pro", "socio": "socio"}
 
 # Prefijo del código que manda el webhook → (paquete, ubicaciones)
-PREFIJOS = (("4SITE-149-", "basico", 1), ("4SITE-299-", "completo", 3), ("4SITE-899-", "pro", 8),
+PREFIJOS = (("4SITE-149-", "basico", 1), ("4SITE-299-", "completo", 3), ("4SITE-999-", "pro", 8),
             ("4SITE-349-", "completo", 3), ("4SITE-99-", "basico", 1), ("4SITE-499-", "completo", 2),
-            ("4SITE-999-", "pro", 3))
+            ("4SITE-899-", "pro", 8))
 
 
 def normalizar(plan: str | None) -> str:

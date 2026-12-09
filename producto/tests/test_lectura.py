@@ -290,16 +290,16 @@ def test_presentacion_pptx():
 def test_paquetes_reglas_y_equivalencias():
     from foursite import planes as P
     from foursite.accesos import Accesos
-    assert [P.PLANES[k].precio for k in P.ORDEN_VENTA] == [0, 149, 299, 899]
+    assert [P.PLANES[k].precio for k in P.ORDEN_VENTA] == [0, 149, 299, 999]
     assert P.normalizar("basic") == "basico" and P.normalizar("reporte") == "completo"
     assert P.normalizar("premium") == "pro" and P.normalizar(None) == "gratis"
     assert not P.PLANES["gratis"].tiene(P.PDF) and P.PLANES["basico"].tiene(P.PDF)
     assert not P.PLANES["basico"].tiene(P.PPTX) and P.PLANES["completo"].tiene(P.PPTX)
     assert P.PLANES["pro"].tiene(P.GIRO_LIBRE) and not P.PLANES["completo"].tiene(P.GIRO_LIBRE)
-    assert P.por_monto(14900) == "basico" and P.por_monto(29900) == "completo" and P.por_monto(89900) == "pro"
+    assert P.por_monto(14900) == "basico" and P.por_monto(29900) == "completo" and P.por_monto(99900) == "pro"
     assert P.por_monto(9800) is None
     a = Accesos()
-    assert a._paquete("4SITE-149-AB", "x") == "basico" and a._usos_maximos("4SITE-899-AB", "x") == 8
+    assert a._paquete("4SITE-149-AB", "x") == "basico" and a._usos_maximos("4SITE-999-AB", "x") == 8
     assert a._paquete("4SITE-99-AB", "basic") == "basico" and a._paquete("4SITE-999-AB", "premium") == "pro"
     r = a.validar("PRO-TEST")
     assert r["ok"] and r["plan"] == "pro"
@@ -314,10 +314,10 @@ def test_stripe_paquete_por_monto(monkeypatch):
     monkeypatch.setattr(A.requests, "get", lambda url, **kw: _Resp(
         {"payment_status": "paid", "currency": "mxn", "amount_total": monto["v"],
          "payment_intent": {"id": "pi_1", "metadata": {}}}))
-    p = A.PagosStripe("rk_test_x", 14900, precios={"basico": 149, "completo": 299, "pro": 899})
+    p = A.PagosStripe("rk_test_x", 14900, precios={"basico": 149, "completo": 299, "pro": 999})
     r = p.verificar("cs_1")
     assert r["plan"] == "basico" and r["restantes"] == 1
-    monto["v"] = 89900
+    monto["v"] = 99900
     r = p.verificar("cs_1")
     assert r["plan"] == "pro" and r["restantes"] == 8
 
@@ -331,4 +331,4 @@ def test_zonas_solo_en_pro():
 def test_ligas_viejas_de_stripe():
     from foursite import planes as P
     assert [P.por_monto(c) for c in (9900, 14900, 29900, 49900, 89900, 99900)] == \
-        ["basico", "basico", "completo", "completo", "pro", "pro"]
+        ["basico", "basico", "completo", "completo", "completo", "pro"]

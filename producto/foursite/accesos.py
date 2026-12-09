@@ -119,7 +119,7 @@ class PagosStripe:
 
     def __init__(self, clave: str = "", monto_minimo_centavos: int = 14900, moneda: str = "mxn",
                  ubicaciones: int | None = None, demo: bool = False, precios: dict | None = None):
-        """precios: {"basico": 149, "completo": 299, "pro": 899}. El paquete se decide por lo que se pagó.
+        """precios: {"basico": 149, "completo": 299, "pro": 999}. El paquete se decide por lo que se pagó.
         ubicaciones: si se da, sustituye las del paquete (compatibilidad con un solo plan)."""
         self.clave, self.minimo, self.moneda = clave, monto_minimo_centavos, moneda.lower()
         self.ubicaciones, self.demo, self.precios = ubicaciones, demo, precios

@@ -31,7 +31,7 @@ Todo lo necesario para editar, probar y publicar 4site vive en GitHub:
 | `denue.py` | Competencia según INEGI, "¿qué negocio pongo aquí?" y "¿dónde abrir?". |
 | `tablero.py` | Tablero en ventanas: resumen de cada ventana, su interpretación, la calculadora y el mapa de zonas. |
 | `dashboard.py` | Tarjetas, gráficas y mapa del resultado (las usa `tablero.py`). |
-| `planes.py` | **Paquetes** (Gratis, Básico $149, Completo $299, Pro $899): qué abre cada uno y la tabla de precios. Ver `docs/PAQUETES.md`. |
+| `planes.py` | **Paquetes** (Gratis, Básico $149, Completo $299, Pro $999): qué abre cada uno y la tabla de precios. Ver `docs/PAQUETES.md`. |
 | `marca.py` | **Identidad visual en un solo lugar**: nombre, lema, logo, colores, tipografía y estilos de la app (incluye ocultar los botones de Streamlit). Cuando llegue el manual de marca, se cambia aquí. |
 | `reporte_pdf.py` | PDF del cliente y de los socios (con su logo). |
 | `presentacion.py` | Presentación PowerPoint descargable (mismos datos que el PDF; toma colores de `marca.py`). |
@@ -99,9 +99,9 @@ Si algo falla, abre share.streamlit.io → tu app → **Manage app**: ahí ves e
 |---|---|---|
 | `GOOGLE_API_KEY` | Direcciones y negocios de Google Maps | Sí |
 | `META_PIXEL_ID`, `META_CAPI_TOKEN` | Medir anuncios de Meta | Opcional |
-| `STRIPE_LINK_BASICO`, `STRIPE_LINK_COMPLETO`, `STRIPE_LINK_PRO` | Botones de compra de cada paquete ($149, $299, $899) | Para cobrar |
+| `STRIPE_LINK_BASICO`, `STRIPE_LINK_COMPLETO`, `STRIPE_LINK_PRO` | Botones de compra de cada paquete ($149, $299, $999) | Para cobrar |
 | `STRIPE_RESTRICTED_KEY` | Desbloqueo inmediato después de pagar | Para cobrar |
-| `PRECIO_BASICO`, `PRECIO_COMPLETO`, `PRECIO_PRO` | Precio de cada paquete (debe coincidir con Stripe) | Ya tienen valor (149, 299, 899) |
+| `PRECIO_BASICO`, `PRECIO_COMPLETO`, `PRECIO_PRO` | Precio de cada paquete (debe coincidir con Stripe) | Ya tienen valor (149, 299, 999) |
 | `CORREO_CONTACTO`, `WHATSAPP_CONTACTO` | Botones de contacto | Recomendado |
 | `SOCIOS_JSON` | Inmobiliarias con su logo y cupo | Cuando tengas socios |
 | `SHEET_ID` | Hoja de Google con códigos de compra | Ya tiene valor |
@@ -134,7 +134,7 @@ El Censo se regenera con `herramientas\procesar_inegi.py` (ver `docs/DATOS_INEGI
 - [ ] **Cambiar la clave de Google Maps y la de Anthropic**: estuvieron visibles en el repositorio público (`.streamlit/secrets.toml`). El 05/12/2026 se borraron del historial de GitHub (ramas `main` y `prueba---dashboard`), pero cualquiera pudo copiarlas antes: hay que crear claves nuevas, ponerlas en *Secrets* y borrar las viejas. Respaldo del repositorio previo a la limpieza: `E:\4site\_respaldo_repo_antes_limpieza_20261205.bundle` (contiene las claves viejas: no lo subas a ningún lado).
 - [ ] La insignia roja y el avatar de abajo a la derecha los pone Streamlit Community Cloud (gratis) fuera de la app; no se pueden quitar desde el código. Para quitarlos hay que alojar la app en un servicio de pago (p. ej. Render o Railway, unos US$7 al mes) o con dominio propio. `?embed=true` los cambia por una barra "Built with Streamlit", que es peor.
 - [ ] Cambiar el token de Meta (CAPI) que estaba escrito en una copia local de la app anterior.
-- [ ] Crear en Stripe las 3 ligas de pago ($149, $299, $899) y la clave restringida (`docs/PAQUETES.md`), y ajustar el webhook para los códigos `4SITE-149-`, `4SITE-299-`, `4SITE-899-`.
+- [ ] Crear en Stripe las 3 ligas de pago ($149, $299, $999) y la clave restringida (`docs/PAQUETES.md`), y ajustar el webhook para los códigos `4SITE-149-`, `4SITE-299-`, `4SITE-999-`.
 - [ ] Poner tu número de WhatsApp en `landing/inmobiliarias.html` (hoy dice 52XXXXXXXXXX).
 - [ ] Revisar la tabla de puntos AMAI en `foursite/inegi.py` contra el documento vigente de AMAI.
 - [ ] Opcional: isocronas con calles reales (cuenta gratuita de OpenRouteService). Hoy son círculos aproximados y así lo dice la app.
