@@ -335,7 +335,8 @@ if not INICIO:
 MODOS = {
     "validar": ("Validar mi idea", "Ya tengo el giro y el local. ¿Funcionaría ahí?"),
     "recomendar": ("¿Qué negocio pongo aquí?", "Tengo el local, no el giro. Comparamos 15 giros en ese punto."),
-    "zonas": ("¿Dónde abrir o reubicarme?", "Tengo el giro y busco zona, o voy a cerrar y quiero moverme."),
+    "zonas": ("¿Dónde abrir o reubicarme?", "Tengo el giro y busco zona, o voy a cerrar y quiero moverme. "
+                                            "La mejor zona es gratis; las 8, en el paquete Pro."),
 }
 _IC = {  # íconos de línea, mismo trazo para los tres
     "validar": ("#E8F7EE", "#1F9D57", "<path d='M5 12.5l4.2 4.2L19 7'/>"),
@@ -490,9 +491,7 @@ def mostrar_zonas(ub: Ubicacion, res: dict):
                     ejecutar_analisis(res["giro"], ub, 500, punto=(z["lat"], z["lng"]), ub_original=ub)
     if len(res["zonas"]) > visibles:
         faltan = len(res["zonas"]) - visibles
-        sig = ("el paquete <b>Básico (${:,})</b> abre 3 y el <b>Completo (${:,})</b> abre todas".format(
-            PRECIOS["basico"], PRECIOS["completo"]) if visibles < 3 else
-            "el paquete <b>Completo (${:,})</b> abre todas".format(PRECIOS["completo"]))
+        sig = "se abren con el paquete <b>Pro (${:,})</b>, que también busca hasta 5 km".format(PRECIOS["pro"])
         st.markdown(f"<div class='pq-lock'>🔒 <b>{faltan} zona(s) más</b> con buena oportunidad para tu giro: {sig}."
                     "</div>", unsafe_allow_html=True)
     with st.expander("¿Cómo se calcula?"):

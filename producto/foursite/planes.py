@@ -7,7 +7,8 @@ Escalera pensada para que el Completo sea la compra natural:
 - Gratis contesta "¿vale la pena investigar este local?" y deja ver qué hay detrás de cada ventana.
 - Básico ($149) abre todo para UN local: decisión rápida y barata.
 - Completo ($299) cuesta el doble y da el triple de locales + comparación + PowerPoint.
-- Pro ($899) es el ancla: muchos locales, cualquier giro y búsqueda amplia de zonas.
+- Pro ($899) es el único que abre "¿Dónde abrir o reubicarme?" (las 8 zonas), además de muchos locales y
+  cualquier giro. Los demás ven solo la mejor zona como muestra.
 """
 from __future__ import annotations
 
@@ -64,7 +65,7 @@ PLANES: dict[str, Plan] = {
                     "Negocios registrados en INEGI", "Calculadora de renta", "Lista para la visita",
                     "PDF y PowerPoint")),
     "basico": Plan(
-        "basico", "Básico", 149, 1, _BASICAS, competidores=None, riesgos=None, giros=None, zonas=3,
+        "basico", "Básico", 149, 1, _BASICAS, competidores=None, riesgos=None, giros=None, zonas=1,
         para_quien="Ya tienes un local en mente y quieres decidir con datos.",
         incluye=("1 local, con el tablero completo y la explicación de cada ventana",
                  "Toda la competencia: nombres, distancia, calificación y reseñas",
@@ -73,27 +74,27 @@ PLANES: dict[str, Plan] = {
                  "Negocios registrados en INEGI y empleadores grandes",
                  "Calculadora: cuántos clientes al día necesitas para pagar la renta",
                  "Lista para la visita y preguntas para el dueño",
-                 "Los 15 giros comparados y las 3 mejores zonas",
+                 "¿Qué negocio pongo aquí?: los 15 giros comparados",
                  "Reporte en PDF"),
-        no_incluye=("Comparar varios locales", "Presentación en PowerPoint", "Las 8 zonas"),
+        no_incluye=("Comparar varios locales", "Presentación en PowerPoint",
+                    "¿Dónde abrir o reubicarme?: las 8 zonas"),
         secret_link="STRIPE_LINK_BASICO"),
     "completo": Plan(
         "completo", "Completo", 299, 3, _BASICAS | {PPTX, COMPARACION}, competidores=None, riesgos=None,
-        giros=None, zonas=None, destacado=True,
+        giros=None, zonas=1, destacado=True,
         para_quien="Estás eligiendo entre varios locales.",
         incluye=("Todo lo del Básico para hasta 3 locales del mismo giro",
                  "Comparación lado a lado para elegir el mejor",
-                 "Las 8 zonas con más oportunidad para tu giro",
                  "Reporte en PDF y presentación en PowerPoint para tu socio o familia"),
-        no_incluye=("Locales de giros distintos", "Búsqueda de zonas a 5 km"),
+        no_incluye=("Locales de giros distintos", "¿Dónde abrir o reubicarme?: las 8 zonas"),
         secret_link="STRIPE_LINK_COMPLETO"),
     "pro": Plan(
         "pro", "Pro", 899, 8, _BASICAS | {PPTX, COMPARACION, GIRO_LIBRE, ZONAS_5KM}, competidores=None,
         riesgos=None, giros=None, zonas=None,
         para_quien="Vas a abrir varias sucursales, inviertes o buscas en toda la ciudad.",
         incluye=("Todo lo del Completo para hasta 8 locales",
+                 "¿Dónde abrir o reubicarme?: las 8 zonas con más oportunidad para tu giro, hasta 5 km",
                  "Puedes mezclar giros (por ejemplo cafetería y farmacia)",
-                 "Búsqueda de zonas hasta 5 km a la redonda",
                  "PDF y PowerPoint con la comparación de todos tus locales"),
         no_incluye=("Estudios de demanda o pronóstico de ventas",),
         secret_link="STRIPE_LINK_PRO"),
@@ -136,6 +137,8 @@ def por_monto(centavos: int, precios: dict | None = None) -> str | None:
     for k in ("basico", "completo", "pro"):
         if centavos >= precios[k] * 100:
             mejor = k
+    if mejor is None and centavos >= 9900:   # liga vieja de $99 en Stripe: equivale al Básico
+        mejor = "basico"
     return mejor
 
 
