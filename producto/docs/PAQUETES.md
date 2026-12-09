@@ -21,7 +21,8 @@ Sustituyen al plan único de $299. La regla de qué se ve en cada paquete vive e
 | Lista de visita y preguntas al dueño | — | ✓ | ✓ | ✓ |
 | ¿Qué negocio pongo aquí? | — | Los 15 | Los 15 | Los 15 |
 | ¿Dónde abrir o reubicarme? | — | — | — | **✓ Las 8 zonas, hasta 5 km** |
-| PDF | — | ✓ | ✓ | ✓ |
+| PDF con mapas (ubicación y zona con la competencia numerada) | — | ✓ | ✓ | ✓ |
+| Mapas descargables en imagen (PNG) | — | ✓ | ✓ | ✓ |
 | Comparación lado a lado | — | — | ✓ | ✓ |
 | Presentación PowerPoint | — | — | ✓ | ✓ |
 
@@ -102,3 +103,12 @@ Mientras no pongas las ligas, los botones de compra abren tu correo (o WhatsApp 
 | Qué se abre o se cierra | `foursite/planes.py` → `funciones`, `competidores`, `riesgos`, `giros`, `zonas` |
 | Qué ventanas quedan cerradas en la versión gratis | `app.py` → `CERRADAS` |
 | Landing | `landing/index.html`, sección "Paquetes" |
+
+## Mapas del reporte
+
+El PDF y el PowerPoint llevan un mapa de calles real (OpenStreetMap, gratis, con atribución): uno de ubicación
+en la ciudad y otro de la zona con el radio de estudio, la competencia numerada como en la tabla (color según
+su calificación) y los lugares que atraen gente. También se descargan aparte en PNG ("Descargar mapas").
+Código: `foursite/mapas.py`. Si no hay conexión, el mapa sale sobre un fondo neutro y el reporte no falla.
+OpenStreetMap pide uso moderado; si algún día se generan cientos de reportes al día, conviene un proveedor
+de mapas de pago (por ejemplo MapTiler o Mapbox), que se cambia en `URL` de `mapas.py`.

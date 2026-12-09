@@ -338,3 +338,15 @@ def test_ligas_viejas_de_stripe():
 def test_giros_desde_basico():
     from foursite import planes as P
     assert [P.PLANES[k].tiene(P.GIROS) for k in P.ORDEN_VENTA] == [False, True, True, True]
+
+
+def test_mapas_sin_conexion():
+    from io import BytesIO
+    from PIL import Image
+    from foursite import mapas
+    comp = [lugar("Café X", 80, 4.7, 900), lugar("Otro", 250, 3.5, 30)]
+    lec = analizar("cafeteria", UB, comp, False, ATR_OK)
+    for png, tam in ((mapas._mapa_entorno(lec, red=False), (1400, 875)),
+                     (mapas._mapa_ubicacion(lec, red=False), (1400, 500))):
+        assert Image.open(BytesIO(png)).size == tam
+    assert mapas.color_competidor(comp[0]) == mapas.COL["bien"] and mapas.color_competidor(comp[1]) == mapas.COL["mal"]

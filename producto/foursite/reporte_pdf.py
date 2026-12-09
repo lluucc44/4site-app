@@ -17,6 +17,7 @@ from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph, Simpl
 
 from .analisis import VERSION_METODO, Lectura
 from .giros import ATRACTORES
+from . import mapas
 
 AZUL = colors.HexColor("#1F4FA3")
 MARINO = colors.HexColor("#13243B")
@@ -147,6 +148,12 @@ def _bloque_ubicacion(lec: Lectura, s, calc: dict | None, num: int | None, ficha
                               ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FBFCFE")),
                               ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
     st += [caja, Spacer(1, 4)]
+    try:
+        st += [Image(BytesIO(mapas.mapa_ubicacion(lec)), width=170 * mm, height=170 * mm * 500 / 1400),
+               Paragraph(_t(f"Ubicación del local en la ciudad. El círculo azul es la zona de estudio ({lec.radio} m)."),
+                         s["peq"]), Spacer(1, 4)]
+    except Exception:
+        pass
     if ficha and any(ficha.get(k) for k in ("renta", "m2", "notas")):
         filas = [["Ficha del local", ""]]
         if ficha.get("renta"):
@@ -168,8 +175,14 @@ def _bloque_ubicacion(lec: Lectura, s, calc: dict | None, num: int | None, ficha
     st.append(Paragraph("Riesgos y dudas", s["h3"]))
     st += _lista(lec.riesgos, s, "!")
 
-    st.append(Paragraph("Mapa de lo que hay alrededor", s["h3"]))
-    st.append(mapa_esquematico(lec))
+    try:
+        st.append(KeepTogether([
+            Paragraph("Mapa de lo que hay alrededor", s["h3"]),
+            Image(BytesIO(mapas.mapa_entorno(lec)), width=170 * mm, height=170 * mm * 875 / 1400),
+            Paragraph(_t("Los números son los de la tabla de competencia y el color indica su calificación en Google "
+                         "Maps. Mapa base: OpenStreetMap."), s["peq"])]))
+    except Exception:
+        st.append(KeepTogether([Paragraph("Mapa de lo que hay alrededor", s["h3"]), mapa_esquematico(lec)]))
 
     st.append(Paragraph(f"Competencia directa encontrada ({len(lec.competidores)})", s["h3"]))
     if lec.competidores:
@@ -178,7 +191,12 @@ def _bloque_ubicacion(lec: Lectura, s, calc: dict | None, num: int | None, ficha
             filas.append([str(i), Paragraph(_t(c.nombre), s["base"]), f"{c.distancia_m} m",
                           f"{c.calificacion:.1f}" if c.calificacion else "—",
                           f"{c.resenas:,}" if c.resenas else "sin reseñas"])
-        st.append(_tabla(filas, [8 * mm, 92 * mm, 22 * mm, 24 * mm, 24 * mm]))
+        tabla = _tabla(filas, [8 * mm, 92 * mm, 22 * mm, 24 * mm, 24 * mm])
+        tabla.setStyle(TableStyle([st_ for i, c in enumerate(lec.competidores[:20], 1) for st_ in (
+            ("BACKGROUND", (0, i), (0, i), colors.HexColor(mapas.color_competidor(c))),
+            ("TEXTCOLOR", (0, i), (0, i), colors.white), ("FONT", (0, i), (0, i), "Helvetica-Bold", 8.5),
+            ("ALIGN", (0, i), (0, i), "CENTER"))]))
+        st.append(tabla)
     else:
         st.append(Paragraph(f"No encontramos negocios de tu giro registrados en Google Maps a menos de {getattr(lec, 'radio', 500)} m.",
                             s["base"]))

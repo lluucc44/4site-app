@@ -18,6 +18,7 @@ from pptx.util import Emu, Inches, Pt
 
 from .giros import ATRACTORES
 from .marca import MARCA, logo_ruta
+from . import mapas
 
 COLOR_NIVEL = {"favorable": MARCA["verde"], "reservas": MARCA["ambar"], "desfavorable": MARCA["rojo"]}
 TEXTO_NIVEL = {"favorable": "Favorable", "reservas": "Con reservas", "desfavorable": "Desfavorable"}
@@ -234,6 +235,40 @@ def _favor_riesgos(prs, lec, n):
 
 
 def _mapa(prs, lec, n):
+    try:
+        png = mapas.mapa_entorno(lec)
+    except Exception:
+        return _mapa_esquema(prs, lec, n)
+    sl = _diapo(prs, "Lo que hay alrededor", f"Mapa de la zona · {lec.radio} m", n)
+    ancho = Inches(7.7)
+    sl.shapes.add_picture(BytesIO(png), M, Inches(1.95), width=ancho)
+    x2 = M + ancho + Inches(.45)
+    w2 = W - x2 - M
+    _etiqueta(sl, x2, Inches(1.95), "obs")
+    con = sum(1 for c in lec.competidores if c.resenas >= 1)
+    filas = [(str(con), "competidores con reseñas"), (str(len(lec.competidores) - con), "registros sin reseñas"),
+             (str(len(lec.atractores)), "lugares que atraen gente")]
+    for i, (v, t) in enumerate(filas):
+        y = Inches(2.35) + i * Inches(.5)
+        _texto(sl, x2, y, Inches(.7), Inches(.4), v, 20, MARCA["acento"], True)
+        _texto(sl, x2 + Inches(.75), y + Inches(.07), w2 - Inches(.75), Inches(.35), t, 14)
+    conteo = {}
+    for a in lec.atractores:
+        conteo[a.categoria] = conteo.get(a.categoria, 0) + 1
+    if conteo:
+        _texto(sl, x2, Inches(4.0), w2, Inches(.35), "Lo que atrae gente", 15, negrita=True)
+        top = sorted(conteo.items(), key=lambda kv: -kv[1])[:5]
+        mx = max(v for _, v in top)
+        for i, (k, v) in enumerate(top):
+            y = Inches(4.45) + i * Inches(.38)
+            _texto(sl, x2, y, Inches(2.2), Inches(.3), ATRACTORES.get(k, {}).get("nombre", k), 11)
+            _barra(sl, x2 + Inches(2.25), y + Inches(.08), w2 - Inches(2.75), v / mx, "#0071E3")
+            _texto(sl, W - M - Inches(.45), y, Inches(.45), Inches(.3), str(v), 11, negrita=True, alinear=PP_ALIGN.RIGHT)
+    _texto(sl, x2, Inches(6.5), w2, Inches(.3), "Los números del mapa son los de la tabla de competencia.", 10,
+           MARCA["secundario"])
+
+
+def _mapa_esquema(prs, lec, n):
     sl = _diapo(prs, "Lo que hay alrededor", f"Mapa esquemático · {lec.radio} m", n)
     lado = Inches(4.9)
     cx, cy = M + lado / 2, Inches(2.0) + lado / 2

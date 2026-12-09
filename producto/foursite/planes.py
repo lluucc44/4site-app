@@ -79,7 +79,7 @@ PLANES: dict[str, Plan] = {
                  "Calculadora: cuántos clientes al día necesitas para pagar la renta",
                  "Lista para la visita y preguntas para el dueño",
                  "¿Qué negocio pongo aquí?: los 15 giros comparados",
-                 "Reporte en PDF"),
+                 "Reporte en PDF con mapas, y mapas descargables"),
         no_incluye=("Comparar varios locales", "Presentación en PowerPoint",
                     "¿Dónde abrir o reubicarme?"),
         secret_link="STRIPE_LINK_BASICO"),

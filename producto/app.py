@@ -24,7 +24,8 @@ from foursite import inegi  # noqa: E402
 from foursite import denue, tablero  # noqa: E402
 from foursite import marca  # noqa: E402
 from foursite import planes  # noqa: E402
-from foursite.presentacion import generar_pptx  # noqa: E402
+from foursite.presentacion import generar_pptx
+from foursite import mapas  # noqa: E402
 from foursite import socios as socios_mod  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 import folium  # noqa: E402
@@ -950,6 +951,13 @@ if ss.locales_pagados:
                                    help="Para presentar a tu socio, familia o inversionista. Mismos datos que el PDF.")
             except Exception:
                 st.caption("No pudimos preparar la presentación; el PDF tiene la misma información.")
+    try:
+        st.download_button(f"Descargar mapas ({n} local{'es' if n > 1 else ''}, imágenes PNG)",
+                           mapas.zip_mapas(vistas_pagadas), nombre_arch + "_mapas.zip", "application/zip",
+                           use_container_width=True,
+                           help="Mapa de la zona con la competencia numerada y mapa de ubicación de cada local.")
+    except Exception:
+        pass
     if MODO_SOCIO:
         st.caption(f"Te quedan **{ss.restantes}** reporte(s) este mes. Cada local que analices se agrega a este PDF; "
                    "para otro cliente, empieza un reporte nuevo.")
