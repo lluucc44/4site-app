@@ -19,8 +19,8 @@ Sustituyen al plan único de $299. La regla de qué se ve en cada paquete vive e
 | Negocios INEGI y empleadores grandes | Solo el número | ✓ | ✓ | ✓ |
 | Calculadora de renta | — | ✓ | ✓ | ✓ |
 | Lista de visita y preguntas al dueño | — | ✓ | ✓ | ✓ |
-| ¿Qué negocio pongo aquí? | 3 mejores giros | Los 15 | Los 15 | Los 15 |
-| ¿Dónde abrir o reubicarme? | La mejor zona | La mejor zona | La mejor zona | **Las 8 zonas, hasta 5 km** |
+| ¿Qué negocio pongo aquí? | — | Los 15 | Los 15 | Los 15 |
+| ¿Dónde abrir o reubicarme? | — | — | — | **✓ Las 8 zonas, hasta 5 km** |
 | PDF | — | ✓ | ✓ | ✓ |
 | Comparación lado a lado | — | — | ✓ | ✓ |
 | Presentación PowerPoint | — | — | ✓ | ✓ |
@@ -36,7 +36,7 @@ Sustituyen al plan único de $299. La regla de qué se ve en cada paquete vive e
 - **Básico ($149) baja la barrera.** Es poco dinero para quien ya tiene un local en mente y quiere decidir hoy.
 - **Completo ($299) es la compra natural.** Cuesta el doble que el Básico y da el triple de locales, más
   la comparación y el PowerPoint. La tabla lo marca como "Recomendado".
-- **Pro ($999) es el ancla** y el único que abre **¿Dónde abrir o reubicarme?** (decisión del 09/12/2026: buscar zona es lo de más valor). Los demás paquetes ven la mejor zona como muestra.
+- **Pro ($999) es el ancla** y el único que abre **¿Dónde abrir o reubicarme?** (decisión del 09/12/2026: buscar zona es lo de más valor). Los demás paquetes no lo tienen: al elegir ese modo ven qué incluye el Pro y el botón para comprarlo.
   Quedó en $999: el tope que pediste, abajo de $1,000, y reutiliza la liga de Stripe que ya existe.
 - Los precios son una hipótesis: revisa en Stripe, después de 30 días, cuántas ventas tiene cada paquete.
   Si casi nadie compra el Básico pero sí el Completo, la escalera está funcionando.

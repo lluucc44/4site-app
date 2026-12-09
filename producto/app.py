@@ -334,9 +334,10 @@ if not INICIO:
 
 MODOS = {
     "validar": ("Validar mi idea", "Ya tengo el giro y el local. ¿Funcionaría ahí?"),
-    "recomendar": ("¿Qué negocio pongo aquí?", "Tengo el local, no el giro. Comparamos 15 giros en ese punto."),
+    "recomendar": ("¿Qué negocio pongo aquí?", "Tengo el local, no el giro. Comparamos 15 giros en ese punto. "
+                                                   f"Desde el paquete Básico (${PRECIOS['basico']:,})."),
     "zonas": ("¿Dónde abrir o reubicarme?", "Tengo el giro y busco zona, o voy a cerrar y quiero moverme. "
-                                            "La mejor zona es gratis; las 8, en el paquete Pro."),
+                                            "Exclusivo del paquete Pro."),
 }
 _IC = {  # íconos de línea, mismo trazo para los tres
     "validar": ("#E8F7EE", "#1F9D57", "<path d='M5 12.5l4.2 4.2L19 7'/>"),
@@ -543,7 +544,30 @@ if ss.lectura is None:
     with cm2:
         if st.button("Cambiar", use_container_width=True, help="Volver a elegir qué necesitas"):
             ss.modo, ss.candidatos, ss.res_giros, ss.res_zonas = None, None, None, None
+            if "modo" in st.query_params:
+                del st.query_params["modo"]
             st.rerun()
+
+    _CANDADO_MODO = {"zonas": (planes.ZONAS, "pro", "Exclusivo del paquete Pro",
+                               "Busca en tu ciudad las zonas donde tu giro tiene más gente por negocio, hasta 5 km a "
+                               "la redonda, con datos de INEGI."),
+                     "recomendar": (planes.GIROS, "basico", "Desde el paquete Básico",
+                                    "Comparamos 15 giros en tu local con datos de INEGI y te decimos cuáles tienen más "
+                                    "oportunidad ahí.")}
+    if ss.modo in _CANDADO_MODO and not paquete_activo().tiene(_CANDADO_MODO[ss.modo][0]):
+        _f, _k, _tit, _desc = _CANDADO_MODO[ss.modo]
+        _pl = planes.PLANES[_k]
+        with st.container(border=True):
+            st.markdown(f"<div class='mk-card-t'>🔒 {_tit} · ${PRECIOS[_k]:,} MXN</div>"
+                        f"<div class='fs-muted'>{_desc}</div><ul class='mk-checks' style='text-align:left'>"
+                        + "".join(f"<li>{x}</li>" for x in _pl.incluye) + "</ul>", unsafe_allow_html=True)
+            liga = ligas_compra().get(_k)
+            if liga:
+                st.link_button(f"Comprar {_pl.nombre} · ${PRECIOS[_k]:,}", liga, type="primary",
+                               use_container_width=True)
+            st.caption(f"¿Ya compraste el {_pl.nombre}? Activa tu código arriba. Mientras tanto puedes "
+                       "**Validar mi idea** gratis.")
+        st.stop()
 
     pide_giro = ss.modo in ("validar", "zonas")
     total_pasos = 2 if pide_giro else 1
@@ -688,7 +712,7 @@ if ss.lectura is None:
             if ss.res_giros:
                 mostrar_giros(*ss.res_giros)
         else:
-            if st.button("Buscar las mejores zonas (gratis)", type="primary", use_container_width=True,
+            if st.button("Buscar las mejores zonas", type="primary", use_container_width=True,
                          disabled=not ss.giro):
                 p = punto_sin_google(ub, ss.punto)
                 with st.spinner("Revisando cada zona con datos de INEGI…"):

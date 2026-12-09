@@ -324,7 +324,8 @@ def test_stripe_paquete_por_monto(monkeypatch):
 
 def test_zonas_solo_en_pro():
     from foursite import planes as P
-    assert [P.PLANES[k].zonas for k in P.ORDEN_VENTA] == [1, 1, 1, None]
+    assert [P.PLANES[k].zonas for k in P.ORDEN_VENTA] == [0, 0, 0, None]
+    assert [P.PLANES[k].tiene(P.ZONAS) for k in P.ORDEN_VENTA] == [False, False, False, True]
     assert P.PLANES["pro"].tiene(P.ZONAS_5KM) and not P.PLANES["completo"].tiene(P.ZONAS_5KM)
 
 
@@ -332,3 +333,8 @@ def test_ligas_viejas_de_stripe():
     from foursite import planes as P
     assert [P.por_monto(c) for c in (9900, 14900, 29900, 49900, 89900, 99900)] == \
         ["basico", "basico", "completo", "completo", "completo", "pro"]
+
+
+def test_giros_desde_basico():
+    from foursite import planes as P
+    assert [P.PLANES[k].tiene(P.GIROS) for k in P.ORDEN_VENTA] == [False, True, True, True]

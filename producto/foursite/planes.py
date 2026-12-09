@@ -7,8 +7,9 @@ Escalera pensada para que el Completo sea la compra natural:
 - Gratis contesta "¿vale la pena investigar este local?" y deja ver qué hay detrás de cada ventana.
 - Básico ($149) abre todo para UN local: decisión rápida y barata.
 - Completo ($299) cuesta el doble y da el triple de locales + comparación + PowerPoint.
+- ¿Qué negocio pongo aquí? se abre desde el Básico (la versión gratis no lo tiene).
 - Pro ($999) es el único que abre "¿Dónde abrir o reubicarme?" (las 8 zonas), además de muchos locales y
-  cualquier giro. Los demás ven solo la mejor zona como muestra.
+  cualquier giro. Los demás paquetes no tienen ese modo (ni siquiera de muestra).
 """
 from __future__ import annotations
 
@@ -23,6 +24,8 @@ PDF = "pdf"
 PPTX = "pptx"
 COMPARACION = "comparacion"
 GIRO_LIBRE = "giro_libre"      # puede analizar locales de giros distintos con el mismo pago
+GIROS = "giros"            # modo ¿Qué negocio pongo aquí?
+ZONAS = "zonas"            # modo ¿Dónde abrir o reubicarme?
 ZONAS_5KM = "zonas_5km"
 
 
@@ -49,23 +52,24 @@ class Plan:
         return funcion in self.funciones
 
 
-_BASICAS = frozenset({TABLERO, CALCULADORA, VISITA, NEGOCIOS, PDF})
+_BASICAS = frozenset({TABLERO, CALCULADORA, VISITA, NEGOCIOS, PDF, GIROS})
 
 PLANES: dict[str, Plan] = {
     "gratis": Plan(
-        "gratis", "Gratis", 0, 1, frozenset(), competidores=3, riesgos=1, giros=3, zonas=1,
+        "gratis", "Gratis", 0, 1, frozenset(), competidores=3, riesgos=1, giros=0, zonas=0,
         para_quien="Para saber si vale la pena investigar un local.",
         incluye=("Veredicto e Índice 4site del local",
                  "Los 3 competidores más cercanos en el mapa",
                  "1 ventaja y 1 riesgo principal",
                  "Cuántas personas viven cerca y cuántos lugares atraen gente (solo el número)",
-                 "Los 3 giros con más oportunidad y la mejor zona"),
+                 ),
         no_incluye=("Explicación de cada ventana", "Toda la competencia con calificaciones",
                     "Quién vive cerca: edades, hogares y nivel socioeconómico",
                     "Negocios registrados en INEGI", "Calculadora de renta", "Lista para la visita",
-                    "PDF y PowerPoint")),
+                    "PDF y PowerPoint", "¿Qué negocio pongo aquí?",
+                    "¿Dónde abrir o reubicarme?")),
     "basico": Plan(
-        "basico", "Básico", 149, 1, _BASICAS, competidores=None, riesgos=None, giros=None, zonas=1,
+        "basico", "Básico", 149, 1, _BASICAS, competidores=None, riesgos=None, giros=None, zonas=0,
         para_quien="Ya tienes un local en mente y quieres decidir con datos.",
         incluye=("1 local, con el tablero completo y la explicación de cada ventana",
                  "Toda la competencia: nombres, distancia, calificación y reseñas",
@@ -77,19 +81,19 @@ PLANES: dict[str, Plan] = {
                  "¿Qué negocio pongo aquí?: los 15 giros comparados",
                  "Reporte en PDF"),
         no_incluye=("Comparar varios locales", "Presentación en PowerPoint",
-                    "¿Dónde abrir o reubicarme?: las 8 zonas"),
+                    "¿Dónde abrir o reubicarme?"),
         secret_link="STRIPE_LINK_BASICO"),
     "completo": Plan(
         "completo", "Completo", 299, 3, _BASICAS | {PPTX, COMPARACION}, competidores=None, riesgos=None,
-        giros=None, zonas=1, destacado=True,
+        giros=None, zonas=0, destacado=True,
         para_quien="Estás eligiendo entre varios locales.",
         incluye=("Todo lo del Básico para hasta 3 locales del mismo giro",
                  "Comparación lado a lado para elegir el mejor",
                  "Reporte en PDF y presentación en PowerPoint para tu socio o familia"),
-        no_incluye=("Locales de giros distintos", "¿Dónde abrir o reubicarme?: las 8 zonas"),
+        no_incluye=("Locales de giros distintos", "¿Dónde abrir o reubicarme?"),
         secret_link="STRIPE_LINK_COMPLETO"),
     "pro": Plan(
-        "pro", "Pro", 999, 8, _BASICAS | {PPTX, COMPARACION, GIRO_LIBRE, ZONAS_5KM}, competidores=None,
+        "pro", "Pro", 999, 8, _BASICAS | {PPTX, COMPARACION, GIRO_LIBRE, ZONAS, ZONAS_5KM}, competidores=None,
         riesgos=None, giros=None, zonas=None,
         para_quien="Vas a abrir varias sucursales, inviertes o buscas en toda la ciudad.",
         incluye=("Todo lo del Completo para hasta 8 locales",
@@ -100,7 +104,7 @@ PLANES: dict[str, Plan] = {
         secret_link="STRIPE_LINK_PRO"),
     # Inmobiliarias (?socio=clave): se cobra aparte, por mes. Abre todo.
     "socio": Plan(
-        "socio", "Socio", 0, 0, _BASICAS | {PPTX, COMPARACION, GIRO_LIBRE, ZONAS_5KM}, competidores=None,
+        "socio", "Socio", 0, 0, _BASICAS | {PPTX, COMPARACION, GIRO_LIBRE, ZONAS, ZONAS_5KM}, competidores=None,
         riesgos=None, giros=None, zonas=None, para_quien="Inmobiliarias y asesores.", incluye=(), no_incluye=(),
         visible=False),
 }
