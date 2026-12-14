@@ -151,14 +151,14 @@ class PagosStripe:
             return self._resultado(sid, usados, "completo")
         if not self.clave:
             return {"ok": False, "mensaje": "El pago se recibió, pero el desbloqueo automático no está configurado. "
-                                            "Tu código llega por correo en 1–2 minutos."}
+                                            "Escribe el correo con el que pagaste para activarlo."}
         try:
             s = self._get(sid)
         except ValueError:
             return {"ok": False, "mensaje": "No encontramos ese pago en Stripe."}
         except Exception:
-            return {"ok": False, "mensaje": "No pudimos confirmar tu pago con Stripe en este momento. Tu código llega "
-                                            "por correo en 1–2 minutos; también puedes recargar esta página."}
+            return {"ok": False, "mensaje": "No pudimos confirmar tu pago con Stripe en este momento. Recarga esta "
+                                            "página en un minuto o escribe el correo con el que pagaste."}
         if s.get("payment_status") != "paid":
             return {"ok": False, "mensaje": "Stripe todavía no confirma el pago. Recarga la página en un minuto."}
         if (s.get("currency") or "").lower() != self.moneda or (s.get("amount_total") or 0) < self.minimo:
@@ -178,6 +178,39 @@ class PagosStripe:
         return {"ok": True, "codigo": f"STRIPE:{sid}", "restantes": restantes, "plan": paquete,
                 "mensaje": f"¡Pago confirmado! Paquete {P.PLANES[paquete].nombre} activo: te quedan "
                            f"{restantes} ubicación(es)."}
+
+    def buscar_por_correo(self, correo: str, dias: int = 30) -> dict:
+        """Respaldo si el cliente no regresó a la app: busca en Stripe sus pagos con ese correo.
+
+        Devuelve lo mismo que verificar() con la compra más reciente que aún tenga ubicaciones."""
+        import time
+        correo = (correo or "").strip().lower()
+        if "@" not in correo or "." not in correo.split("@")[-1]:
+            return {"ok": False, "mensaje": "Escribe el correo con el que pagaste en Stripe."}
+        if not self.clave:
+            return {"ok": False, "mensaje": "La activación por correo no está configurada todavía. Escríbenos con tu "
+                                            "comprobante de pago y te activamos el paquete."}
+        try:
+            r = requests.get(f"{self.API}/checkout/sessions", auth=(self.clave, ""), timeout=15,
+                             params={"customer_details[email]": correo, "status": "complete", "limit": 20,
+                                     "created[gte]": int(time.time()) - dias * 86400,
+                                     "expand[]": "data.payment_intent"})
+            r.raise_for_status()
+            sesiones = r.json().get("data", [])
+        except Exception:
+            return {"ok": False, "mensaje": "No pudimos consultar Stripe en este momento. Intenta en un minuto."}
+        for s in sorted(sesiones, key=lambda x: -(x.get("created") or 0)):
+            if s.get("payment_status") != "paid" or (s.get("currency") or "").lower() != self.moneda:
+                continue
+            if (s.get("amount_total") or 0) < self.minimo:
+                continue
+            paquete = P.por_monto(s.get("amount_total") or 0, self.precios) or "basico"
+            usados = int(((s.get("payment_intent") or {}).get("metadata") or {}).get(self.CAMPO_USOS, 0) or 0)
+            res = self._resultado(s["id"], usados, paquete)
+            if res["ok"]:
+                return res
+        return {"ok": False, "mensaje": f"No encontramos un pago con ubicaciones disponibles para {correo} en los "
+                                        f"últimos {dias} días. Revisa que sea el mismo correo que pusiste en Stripe."}
 
     def consumir(self, codigo: str) -> bool:
         sid = codigo.split(":", 1)[1] if self.es_codigo(codigo) else ""

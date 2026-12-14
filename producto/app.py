@@ -243,18 +243,18 @@ if qp.get("pago") == "ok" and sid and ss.codigo != f"STRIPE:{sid}":
             # event_id = sesión de Stripe: Meta no cuenta doble si el Pixel también la envía
             meta.evento("Purchase", valor=PRECIOS.get(rp["plan"]), contenido=f"paquete_{rp['plan']}", event_id=sid)
         st.success(f"**{rp['mensaje']}** Ya puedes analizar tus ubicaciones. Guarda el enlace de esta página: con él "
-                   "vuelves a tu reporte aunque cierres el navegador. También te llega un código por correo.")
+                   "vuelves a tu reporte aunque cierres el navegador. También puedes reactivarlo con el correo con el que pagaste.")
     else:
         if not pagos.clave and not ss.get("_compra_registrada"):   # pagó, pero sin clave no sabemos qué paquete
             ss["_compra_registrada"] = True
             meta.evento("Purchase", contenido="paquete", event_id=sid)
-        st.warning(rp["mensaje"] + " Si ya tienes tu código, escríbelo en **¿Ya tienes un código de compra?**")
+        st.warning(rp["mensaje"] + " Escribe el correo con el que pagaste en **¿Ya pagaste? Activa tu paquete** y se activa.")
 elif qp.get("pago") == "ok" and not sid and not tiene_pago():
     if not ss.get("_compra_registrada"):
         ss["_compra_registrada"] = True
         meta.evento("Purchase", contenido="paquete")
-    st.success("**¡Gracias por tu compra!** Tu código llega a tu correo en 1–2 minutos (revisa también *spam* o "
-               "*promociones*). Escríbelo abajo en **¿Ya tienes un código?** para desbloquear tu reporte.")
+    st.success("**¡Gracias por tu compra!** Escribe abajo, en **¿Ya pagaste? Activa tu paquete**, el correo con el que pagaste en Stripe "
+               "y tu paquete se activa al momento.")
 
 # ══════════════════════════════════════════════════════════════════════════════
 # ENCABEZADO
@@ -310,12 +310,14 @@ elif ss.lectura is None and not (ss.get("modo") or qp.get("modo")):
 </div>""", unsafe_allow_html=True)
 
 def bloque_codigo():
-    titulo_codigo = "Código de acceso del socio" if SOCIO else "¿Ya tienes un código de compra?"
+    titulo_codigo = "Código de acceso del socio" if SOCIO else "¿Ya pagaste? Activa tu paquete"
     with st.expander(titulo_codigo, expanded=(bool(qp.get("pago") == "ok") or bool(SOCIO)) and not tiene_pago()):
         cc1, cc2 = st.columns([3, 1])
         with cc1:
             cod = st.text_input("Código", value="" if ss.codigo.startswith(("STRIPE:", "SOCIO:")) else ss.codigo,
-                                placeholder="Ej. 4SITE-299-AB12C", label_visibility="collapsed")
+                                placeholder=("Código del socio" if SOCIO else
+                                             "Correo con el que pagaste, o tu código (4SITE-…)"),
+                                label_visibility="collapsed")
         with cc2:
             if st.button("Activar", use_container_width=True):
                 if SOCIO and cod.strip().upper() == SOCIO.codigo.upper():
@@ -325,6 +327,14 @@ def bloque_codigo():
                         st.rerun()
                     else:
                         st.error(f"Ya usaste los {SOCIO.cupo_mensual} reportes de este mes. Escríbenos para ampliar tu plan.")
+                elif "@" in cod and not SOCIO:
+                    r = pagos.buscar_por_correo(cod)
+                    if r["ok"]:
+                        ss.codigo, ss.plan, ss.restantes = r["codigo"], r["plan"], r["restantes"]
+                        st.success(r["mensaje"])
+                        st.rerun()
+                    else:
+                        st.error(r["mensaje"])
                 else:
                     r = accesos.validar(cod)
                     if r["ok"]:
@@ -869,8 +879,8 @@ def abrir(clave):
             with b2:
                 st.link_button(f"Completo · ${PRECIOS['completo']:,} · 3 ubicaciones", lg["completo"], type="primary",
                                use_container_width=True)
-            st.caption("Pago único con tarjeta en Stripe. Al volver, tu paquete se activa solo; también recibes un "
-                       "código por correo.")
+            st.caption("Pago único con tarjeta en Stripe. Al volver, tu paquete se activa solo; si no, escribe el "
+                       "correo con el que pagaste en ¿Ya pagaste? Activa tu paquete.")
         elif clave == "mapa":
             st.markdown(tablero.interp_mapa(lec), unsafe_allow_html=True)
         elif v.get("calc"):
@@ -991,8 +1001,8 @@ if not SOCIO:
     st.markdown("<div id='paquetes' class='mk-sec' style='margin-top:1.6rem'>Elige tu paquete</div>",
                 unsafe_allow_html=True)
     st.markdown(planes.tabla_html(paquete_comprado().clave, PRECIOS, ligas_compra()), unsafe_allow_html=True)
-    st.caption("Pago único con tarjeta en Stripe, sin suscripción. Al volver se activa solo y también recibes un código "
-               "por correo. ¿Ya pagaste? Escribe tu código arriba en **¿Ya tienes un código de compra?** "
+    st.caption("Pago único con tarjeta en Stripe, sin suscripción. Al volver se activa solo. Si no volviste a la "
+               "app, escribe arriba el correo con el que pagaste, en **¿Ya pagaste? Activa tu paquete**. "
                "Ningún paquete incluye pronóstico de ventas: te ayudamos a decidir con lo que sí se puede comprobar.")
 
 st.divider()

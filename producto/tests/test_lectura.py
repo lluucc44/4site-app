@@ -376,3 +376,24 @@ def test_esquina_o_media_cuadra():
     b = analizar("cafeteria", UB, comp, False, ATR_OK, posicion=medio)
     assert a.indice > b.indice and "esquina" in a.que_significa and "media cuadra" in b.que_significa
     assert any("media cuadra" in r for r in b.riesgos) and any("esquina" in v for v in a.ventajas)
+
+
+def test_stripe_activar_por_correo(monkeypatch):
+    from foursite import accesos as A
+    vistos = {}
+
+    def falso_get(url, **kw):
+        vistos.update(kw.get("params") or {})
+        return _Resp({"data": [
+            {"id": "cs_viejo", "created": 100, "payment_status": "paid", "currency": "mxn", "amount_total": 14900,
+             "payment_intent": {"id": "pi_a", "metadata": {"4site_ubicaciones_usadas": "1"}}},   # ya usado
+            {"id": "cs_nuevo", "created": 200, "payment_status": "paid", "currency": "mxn", "amount_total": 29900,
+             "payment_intent": {"id": "pi_b", "metadata": {}}},
+        ]})
+    monkeypatch.setattr(A.requests, "get", falso_get)
+    p = A.PagosStripe("rk_test_x", 9900, precios={"basico": 149, "completo": 299, "pro": 999})
+    r = p.buscar_por_correo("  Cliente@Correo.mx ")
+    assert r["ok"] and r["codigo"] == "STRIPE:cs_nuevo" and r["plan"] == "completo" and r["restantes"] == 3
+    assert vistos["customer_details[email]"] == "cliente@correo.mx" and vistos["status"] == "complete"
+    assert not p.buscar_por_correo("sin-arroba")["ok"]
+    assert not A.PagosStripe("", 9900).buscar_por_correo("a@b.mx")["ok"]
