@@ -998,7 +998,6 @@ if not SOCIO:
 st.divider()
 st.markdown("<span class='fs-muted'><b>Límites de este análisis.</b> " + " ".join(lec.limites) +
             f"</span>", unsafe_allow_html=True)
-st.markdown(f"<span class='fs-muted'><b>Estudio a la medida</b> (servicio aparte, se cotiza): datos de campo "
-            f"(conteo de gente frente al local y encuestas a vecinos), pronóstico de ventas y presentación para "
-            f"socios o inversionistas. <a href='{contacto_link('Estudio a la medida 4site')}'>Pide una cotización</a>."
+st.markdown(f"<span class='fs-muted'><a href='{contacto_link('Estudio a la medida 4site')}'>"
+            f"<b>Pregunta por estudios a la medida</b></a>."
             f"</span>", unsafe_allow_html=True)

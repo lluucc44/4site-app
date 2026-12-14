@@ -100,7 +100,7 @@ PLANES: dict[str, Plan] = {
                  "¿Dónde abrir o reubicarme?: las 8 zonas con más oportunidad para tu giro, hasta 5 km",
                  "Puedes mezclar giros (por ejemplo cafetería y farmacia)",
                  "PDF y PowerPoint con la comparación de todas tus ubicaciones"),
-        no_incluye=("Estudio a la medida con datos de campo y pronóstico de ventas (servicio aparte, se cotiza)",),
+        no_incluye=("Pregunta por estudios a la medida",),
         secret_link="STRIPE_LINK_PRO"),
     # Inmobiliarias (?socio=clave): se cobra aparte, por mes. Abre todo.
     "socio": Plan(
