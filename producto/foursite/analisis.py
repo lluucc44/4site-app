@@ -20,7 +20,7 @@ try:
 except Exception:  # pragma: no cover
     MUNICIPIOS_MX, PROMEDIOS_ESTADO = {}, {}
 
-VERSION_METODO = "4site-lectura-1.0 (nov 2026)"
+VERSION_METODO = "4site-lectura-1.1 (dic 2026)"
 CONSOLIDADO_RATING = 4.5
 CONSOLIDADO_RESENAS = 300
 
@@ -59,6 +59,7 @@ class Lectura:
     avisos: list = field(default_factory=list)
     demografia: object = None   # foursite.inegi.Demografia (Censo 2020 por manzana)
     radio: int = 500            # radio de estudio elegido (vista); el índice siempre usa 300/600 m
+    posicion: object = None     # foursite.esquina.Posicion: esquina / cerca de esquina / media cuadra
     competidores_todos: list = field(default_factory=list)   # hasta el radio mayor consultado
     atractores_todos: list = field(default_factory=list)
     uid: str = ""
@@ -147,7 +148,9 @@ _NOMBRE_CALLE = {"principal": "vialidad principal", "avenida": "avenida", "local
 
 
 def analizar(giro_key: str, ub: Ubicacion, competidores: list, comp_tope: bool,
-             atractores: list | None, atr_tope: bool = False, avisos: list | None = None) -> Lectura:
+             atractores: list | None, atr_tope: bool = False, avisos: list | None = None,
+             posicion=None) -> Lectura:
+    """posicion: resultado de foursite.esquina.consultar (o None si no se pudo saber)."""
     g = GIROS[giro_key]
     modo = g["modo"]
     avisos = list(avisos or [])
@@ -179,6 +182,9 @@ def analizar(giro_key: str, ub: Ubicacion, competidores: list, comp_tope: bool,
                       "dirección. Puede haber negocios que no aparecen; la visita en persona pesa más que este análisis.")
     p_atr = _puntos_atractores(g, conteo) if atractores is not None else 0
     p_calle = _PUNTOS_CALLE[modo][calle]
+    if posicion is not None:   # esquina: dos frentes de visibilidad y más fácil de encontrar
+        p_calle += {"esquina": 3 if modo != "destino" else 2, "cerca_esquina": 1}.get(posicion.tipo, 0)
+        p_calle = min(25, p_calle)
     indice = p_comp + p_atr + p_calle
 
     radio_txt = "300 m" if modo != "destino" else "600 m"
@@ -195,9 +201,11 @@ def analizar(giro_key: str, ub: Ubicacion, competidores: list, comp_tope: bool,
                                sorted(conteo.items(), key=lambda kv: -g['atractores'].get(kv[0], 0)))
                      or "No encontramos escuelas, transporte, plazas u otros atractores a 500 m.")
                     + ". Cada tipo suma según qué tanto ayuda a tu giro.")),
-        Componente("Tipo de calle", p_calle, 25,
-                   f"Parece {_NOMBRE_CALLE[calle]} (estimado por el nombre \"{ub.calle or 'sin nombre'}\"). "
-                   "Compruébalo en tu visita."),
+        Componente("Calle y esquina", p_calle, 25,
+                   f"Parece {_NOMBRE_CALLE[calle]} (estimado por el nombre \"{ub.calle or 'sin nombre'}\")"
+                   + (f"; el punto está {posicion.texto}" if posicion is not None else
+                      "; no pudimos saber si es esquina o media cuadra")
+                   + ". Compruébalo en tu visita."),
     ]
 
     # ── nivel y titular ──
@@ -228,6 +236,9 @@ def analizar(giro_key: str, ub: Ubicacion, competidores: list, comp_tope: bool,
         ventajas.append(f"Está sobre {_NOMBRE_CALLE[calle]}: normalmente da más visibilidad (compruébalo en persona).")
     if calle == "local" and modo == "destino":
         ventajas.append("Calle local: suele ser más fácil estacionarse y la renta tiende a ser menor que en avenida.")
+    if posicion is not None and posicion.tipo == "esquina":
+        ventajas.append(f"Está en esquina ({' y '.join(posicion.calles_cruce[:2])}): se ve desde las dos calles y "
+                        "tiene dos frentes para el letrero.")
     debiles = [c for c in competidores if c.distancia_m <= 300 and c.calificacion and c.calificacion < 4.0
                and c.resenas >= 20]
     if debiles:
@@ -254,6 +265,9 @@ def analizar(giro_key: str, ub: Ubicacion, competidores: list, comp_tope: bool,
                        "Cuenta personas antes de decidir.")
     if calle == "principal" and modo == "destino":
         riesgos.append("Sobre vialidad principal puede ser difícil detenerse o estacionarse. Revisa el acceso.")
+    if posicion is not None and posicion.tipo == "media_cuadra" and modo in ("paso", "mixto"):
+        riesgos.append(f"Está a media cuadra (a unos {posicion.distancia_m} m de la esquina): se ve menos que un "
+                       "local en esquina. Revisa desde la esquina si se alcanza a ver tu letrero.")
     if ub.precision == "aproximada":
         riesgos.append("La dirección se ubicó solo de forma aproximada: los resultados pueden corresponder a "
                        "unas cuadras de distancia.")
@@ -273,6 +287,8 @@ def analizar(giro_key: str, ub: Ubicacion, competidores: list, comp_tope: bool,
 
     # ── qué significa ──
     que_significa = f"Una {g['nombre'].lower()} es un negocio de tipo **{modo}**. {MODO_EXPLICACION[modo]}"
+    if posicion is not None:
+        que_significa += f" La ubicación está {posicion.texto}."
     if mas_cercano:
         que_significa += (f" El competidor más cercano es \"{mas_cercano.nombre}\", a {mas_cercano.distancia_m} m.")
 
@@ -327,6 +343,7 @@ def analizar(giro_key: str, ub: Ubicacion, competidores: list, comp_tope: bool,
         ("Competidores, calificaciones y reseñas", "Google Places", hoy, "Observado"),
         ("Escuelas, transporte, plazas y otros atractores", "Google Places", hoy, "Observado"),
         ("Tipo de calle", "Nombre de la calle (regla de 4site)", hoy, "Estimado"),
+        ("Esquina o media cuadra", "Calles de OpenStreetMap, medido desde el punto marcado", hoy, "Estimado"),
         ("Referencia municipal (NSE, ingreso)", "Tabla 4site basada en INEGI Censo 2020", "2020", "Estimado (promedio del municipio)"),
         ("Índice, ventajas y riesgos", f"Método {VERSION_METODO}", hoy, "Interpretación"),
     ]
@@ -339,6 +356,7 @@ def analizar(giro_key: str, ub: Ubicacion, competidores: list, comp_tope: bool,
         que_significa=que_significa, revisar=revisar, preguntas_arrendador=preguntas, siguientes_pasos=pasos,
         competidores=competidores, atractores=atractores or [], conteo_atractores=conteo, calle_tipo=calle,
         contexto_municipal=contexto_municipal(ub), limites=limites, fuentes=fuentes, avisos=avisos,
+        posicion=posicion,
     )
 
 

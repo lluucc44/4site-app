@@ -57,8 +57,8 @@ _BASICAS = frozenset({TABLERO, CALCULADORA, VISITA, NEGOCIOS, PDF, GIROS})
 PLANES: dict[str, Plan] = {
     "gratis": Plan(
         "gratis", "Gratis", 0, 1, frozenset(), competidores=3, riesgos=1, giros=0, zonas=0,
-        para_quien="Para saber si vale la pena investigar un local.",
-        incluye=("Veredicto e Índice 4site del local",
+        para_quien="Para saber si vale la pena investigar una ubicación.",
+        incluye=("Veredicto e Índice 4site de la ubicación",
                  "Los 3 competidores más cercanos en el mapa",
                  "1 ventaja y 1 riesgo principal",
                  "Cuántas personas viven cerca y cuántos lugares atraen gente (solo el número)",
@@ -70,8 +70,8 @@ PLANES: dict[str, Plan] = {
                     "¿Dónde abrir o reubicarme?")),
     "basico": Plan(
         "basico", "Básico", 149, 1, _BASICAS, competidores=None, riesgos=None, giros=None, zonas=0,
-        para_quien="Ya tienes un local en mente y quieres decidir con datos.",
-        incluye=("1 local, con el tablero completo y la explicación de cada ventana",
+        para_quien="Ya tienes una ubicación en mente y quieres decidir con datos.",
+        incluye=("1 ubicación, con el tablero completo y la explicación de cada ventana",
                  "Toda la competencia: nombres, distancia, calificación y reseñas",
                  "Todas las ventajas y riesgos",
                  "Quién vive cerca: población, edades, hogares y nivel socioeconómico",
@@ -80,27 +80,27 @@ PLANES: dict[str, Plan] = {
                  "Lista para la visita y preguntas para el dueño",
                  "¿Qué negocio pongo aquí?: los 15 giros comparados",
                  "Reporte en PDF con mapas, y mapas descargables"),
-        no_incluye=("Comparar varios locales", "Presentación en PowerPoint",
+        no_incluye=("Comparar varias ubicaciones", "Presentación en PowerPoint",
                     "¿Dónde abrir o reubicarme?"),
         secret_link="STRIPE_LINK_BASICO"),
     "completo": Plan(
         "completo", "Completo", 299, 3, _BASICAS | {PPTX, COMPARACION}, competidores=None, riesgos=None,
         giros=None, zonas=0, destacado=True,
-        para_quien="Estás eligiendo entre varios locales.",
-        incluye=("Todo lo del Básico para hasta 3 locales del mismo giro",
+        para_quien="Estás eligiendo entre varias ubicaciones.",
+        incluye=("Todo lo del Básico para hasta 3 ubicaciones del mismo giro",
                  "Comparación lado a lado para elegir el mejor",
                  "Reporte en PDF y presentación en PowerPoint para tu socio o familia"),
-        no_incluye=("Locales de giros distintos", "¿Dónde abrir o reubicarme?"),
+        no_incluye=("Ubicaciones de giros distintos", "¿Dónde abrir o reubicarme?"),
         secret_link="STRIPE_LINK_COMPLETO"),
     "pro": Plan(
         "pro", "Pro", 999, 8, _BASICAS | {PPTX, COMPARACION, GIRO_LIBRE, ZONAS, ZONAS_5KM}, competidores=None,
         riesgos=None, giros=None, zonas=None,
         para_quien="Vas a abrir varias sucursales, inviertes o buscas en toda la ciudad.",
-        incluye=("Todo lo del Completo para hasta 8 locales",
+        incluye=("Todo lo del Completo para hasta 8 ubicaciones",
                  "¿Dónde abrir o reubicarme?: las 8 zonas con más oportunidad para tu giro, hasta 5 km",
                  "Puedes mezclar giros (por ejemplo cafetería y farmacia)",
-                 "PDF y PowerPoint con la comparación de todos tus locales"),
-        no_incluye=("Estudios de demanda o pronóstico de ventas",),
+                 "PDF y PowerPoint con la comparación de todas tus ubicaciones"),
+        no_incluye=("Estudio a la medida con datos de campo y pronóstico de ventas (servicio aparte, se cotiza)",),
         secret_link="STRIPE_LINK_PRO"),
     # Inmobiliarias (?socio=clave): se cobra aparte, por mes. Abre todo.
     "socio": Plan(
@@ -167,8 +167,8 @@ def tabla_html(actual: str = "gratis", precios: dict | None = None, ligas: dict 
             url = ligas.get(k, "")
             boton = (f"<a class='pq-btn{' prim' if p.destacado else ''}' href='{url}' target='_blank'>"
                      f"Comprar {p.nombre} · ${precio:,}</a>") if url else ""
-        ubic = "Vista previa de 1 local" if k == "gratis" else (
-            f"{p.ubicaciones} local" + ("es" if p.ubicaciones > 1 else ""))
+        ubic = "Vista previa de 1 ubicación" if k == "gratis" else (
+            f"{p.ubicaciones} ubicaci" + ("ones" if p.ubicaciones > 1 else "ón"))
         tarjetas.append(
             f"<div class='pq{' dest' if p.destacado else ''}'>{sello}<div class='pq-n'>{p.nombre}</div>"
             f"<div class='pq-p'>{'Gratis' if not precio else f'${precio:,}'}"

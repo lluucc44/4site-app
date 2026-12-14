@@ -191,7 +191,9 @@ def ventanas(lec, completo: bool, visibles: int, negocios_html: str = "", negoci
     ventajas = lec.ventajas if limite_lista is None else lec.ventajas[:limite_lista]
     out = [{
         "clave": "diagnostico", "titulo": "Diagnóstico", "grande": v.capitalize(),
-        "sub": f"Índice 4site {lec.indice} de 100 · {db.TEXTO_NIVEL[lec.nivel].lower()}",
+        "sub": f"Índice 4site {lec.indice} de 100 · {db.TEXTO_NIVEL[lec.nivel].lower()}"
+               + ({"esquina": " · en esquina", "cerca_esquina": " · cerca de esquina", "media_cuadra": " · a media cuadra"}
+                  .get(getattr(getattr(lec, "posicion", None), "tipo", ""), "")),
         "color": db.COLOR_NIVEL[lec.nivel],
         "cuerpo": interp_diagnostico(lec) + db.tarjeta_indice(lec)
         + db.tarjeta_lista("A tu favor", ventajas, "+", "#1F9D57", len(lec.ventajas) - len(ventajas))

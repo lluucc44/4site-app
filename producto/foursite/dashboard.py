@@ -224,6 +224,12 @@ def tarjeta_numeros(lec) -> str:
         ("Lugares que atraen gente", len(lec.atractores), f"escuelas, transporte, plazas… a {_r(lec)}", "obs"),
         ("Tipo de calle", calle, "por el nombre de la calle", "est"),
     ]
+    pos = getattr(lec, "posicion", None)
+    if pos is not None:
+        kpis.append(("Posición en la cuadra", {"esquina": "Esquina", "cerca_esquina": "Cerca de esquina",
+                                                "media_cuadra": "Media cuadra"}[pos.tipo],
+                     (f"a {pos.distancia_m} m del cruce con " + (pos.calles_cruce[-1] if pos.calles_cruce else "otra calle"))
+                     if pos.distancia_m < 999 else "sin cruces cerca", "est"))
     if cm and (lec.demografia is None or lec.demografia.vacio):
         kpis.append(("Nivel socioeconómico", cm["nse"], f"ingreso por hogar ${cm['ingreso_2020']:,} (2020) · "
                      f"{cm['alcance']}", "est"))

@@ -350,3 +350,29 @@ def test_mapas_sin_conexion():
                      (mapas._mapa_ubicacion(lec, red=False), (1400, 500))):
         assert Image.open(BytesIO(png)).size == tam
     assert mapas.color_competidor(comp[0]) == mapas.COL["bien"] and mapas.color_competidor(comp[1]) == mapas.COL["mal"]
+
+
+def test_esquina_o_media_cuadra():
+    from foursite import esquina as E
+    # Cuadrícula: "Av A" de oeste a este; "Calle B" y "Calle C" la cruzan a 100 m de distancia.
+    lat0, lng0 = 19.3, -99.1
+    m = 1 / (111_320 * 0.9438)          # grados de longitud por metro a esa latitud
+    n = lambda i, la, lo: {"type": "node", "id": i, "lat": la, "lon": lo}
+    datos = {"elements": [
+        n(1, lat0, lng0 - 100 * m), n(2, lat0, lng0), n(3, lat0, lng0 + 100 * m), n(4, lat0, lng0 + 200 * m),
+        n(5, lat0 + 0.001, lng0), n(6, lat0 - 0.001, lng0), n(7, lat0 + 0.001, lng0 + 100 * m), n(8, lat0 - 0.001, lng0 + 100 * m),
+        {"type": "way", "id": 10, "nodes": [1, 2, 3, 4], "tags": {"highway": "secondary", "name": "Av A"}},
+        {"type": "way", "id": 11, "nodes": [5, 2, 6], "tags": {"highway": "residential", "name": "Calle B"}},
+        {"type": "way", "id": 12, "nodes": [7, 3, 8], "tags": {"highway": "residential", "name": "Calle C"}},
+        {"type": "way", "id": 13, "nodes": [5, 7], "tags": {"highway": "footway"}},   # no cuenta
+    ]}
+    banqueta = 0.00015                    # unos 17 m al norte del eje de la avenida (la fachada)
+    esq = E.clasificar(lat0 + banqueta, lng0 + 8 * m, datos)
+    medio = E.clasificar(lat0 + banqueta, lng0 + 50 * m, datos)
+    assert esq.tipo == "esquina" and set(esq.calles_cruce) == {"Av A", "Calle B"}
+    assert medio.tipo == "media_cuadra" and 45 <= medio.distancia_m <= 55 and medio.calle_frente == "Av A"
+    comp = [lugar("Café X", 80, 4.7, 900)]
+    a = analizar("cafeteria", UB, comp, False, ATR_OK, posicion=esq)
+    b = analizar("cafeteria", UB, comp, False, ATR_OK, posicion=medio)
+    assert a.indice > b.indice and "esquina" in a.que_significa and "media cuadra" in b.que_significa
+    assert any("media cuadra" in r for r in b.riesgos) and any("esquina" in v for v in a.ventajas)

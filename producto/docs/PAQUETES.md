@@ -112,3 +112,17 @@ su calificación) y los lugares que atraen gente. También se descargan aparte e
 Código: `foursite/mapas.py`. Si no hay conexión, el mapa sale sobre un fondo neutro y el reporte no falla.
 OpenStreetMap pide uso moderado; si algún día se generan cientos de reportes al día, conviene un proveedor
 de mapas de pago (por ejemplo MapTiler o Mapbox), que se cambia en `URL` de `mapas.py`.
+
+## Servicio aparte: Estudio a la medida (se cotiza)
+
+Ningún paquete incluye pronóstico de ventas: la app no mide cuánta gente pasa ni cuánto compraría.
+Eso se ofrece como **estudio a la medida**, cotizado caso por caso:
+- **Datos de campo:** conteo de personas frente al local en 2–3 horarios, encuesta corta a vecinos y
+  negocios, precios y horas fuertes de la competencia.
+- **Pronóstico de ventas:** escenarios (bajo, medio, alto) con el flujo contado, la tasa de conversión del
+  giro, el ticket y la renta; deja claro qué es supuesto.
+- **Presentación** para socios, banco o inversionistas.
+
+Sugerencia de precio para empezar: desde $3,500 MXN por ubicación con 1 visita de campo (ajústalo a tu costo
+real de horas y traslado). En la app aparece como texto con enlace "Pide una cotización" y en la tabla del Pro
+como "no incluye … (servicio aparte, se cotiza)".
