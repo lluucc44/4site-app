@@ -87,7 +87,8 @@ meta = MedicionMeta(cfg("META_PIXEL_ID"), cfg("META_CAPI_TOKEN"), cfg("META_TEST
 @st.cache_resource
 def _pagos(clave: str, precios: tuple, demo: bool):
     pr = dict(precios)
-    return PagosStripe(clave, monto_minimo_centavos=min(pr.values()) * 100, precios=pr, demo=demo)
+    # 9900: la liga vieja de $99 sigue activa y equivale al Básico (planes.por_monto)
+    return PagosStripe(clave, monto_minimo_centavos=min(9900, min(pr.values()) * 100), precios=pr, demo=demo)
 
 
 pagos = _pagos(cfg("STRIPE_RESTRICTED_KEY"), tuple(sorted(PRECIOS.items())), DEMO)
