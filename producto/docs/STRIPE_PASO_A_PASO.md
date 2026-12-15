@@ -50,6 +50,7 @@ Copia la liga.
 3. Permisos (todo lo demás en **Ninguno**):
    - **Checkout Sessions** → **Lectura**
    - **PaymentIntents** → **Escritura**
+   - **Charges** → **Lectura** (para desactivar paquetes reembolsados)
 4. **Crear clave** y copia la clave (`rk_live_...`). Stripe la muestra completa una sola vez.
 
 > No uses la clave secreta (`sk_live_...`): la restringida solo puede ver pagos y anotar cuántos locales se usaron.

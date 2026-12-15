@@ -5,19 +5,20 @@ Ejecutar:  streamlit run app.py
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 import uuid
 from dataclasses import asdict
 
-import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from foursite.accesos import Accesos, MedicionMeta, PagosStripe  # noqa: E402
+from foursite.accesos import Accesos, MedicionMeta, PagosStripe, codigos_iguales, leer_codigos  # noqa: E402
+from foursite.limites import Limites  # noqa: E402
 from foursite.analisis import analizar, calculadora, vista_radio  # noqa: E402
 from foursite.datos import ErrorDatos, FuenteGoogle, Lugar, Ubicacion, extraer_coordenadas  # noqa: E402
-from foursite.giros import ATRACTORES, GIROS, MODO_EXPLICACION  # noqa: E402
+from foursite.giros import GIROS, MODO_EXPLICACION  # noqa: E402
 from foursite.reporte_pdf import generar_pdf  # noqa: E402
 from foursite import dashboard as db  # noqa: E402
 from foursite import inegi  # noqa: E402
@@ -74,7 +75,20 @@ LIGAS_STRIPE = {"basico": cfg("STRIPE_LINK_BASICO", "") or "https://buy.stripe.c
 CORREO = cfg("CORREO_CONTACTO", "hola@4site.mx")
 WHATSAPP = cfg("WHATSAPP_CONTACTO", "")  # ej. 5215512345678
 DEMO = cfg("FOURSITE_DEMO", "0") == "1"
-SHEET_ID = cfg("SHEET_ID", "107pcvu1mgINU5AqJhiHLeBMQF3U8FqNhDTxVvPqNSsg")
+# Códigos vendidos a mano. Nunca en el código ni en una hoja pública: traen correos de clientes y abren paquetes.
+CODIGOS_ACTIVOS = leer_codigos(cfg("CODIGOS_ACTIVOS"))     # Secret: "CODIGO:basico, OTRO:pro"
+SHEET_ID = cfg("SHEET_ID", "")
+
+
+def _entero(nombre: str, defecto: int) -> int:
+    try:
+        return max(1, int(cfg(nombre, "") or defecto))
+    except ValueError:
+        return defecto
+
+
+GRATIS_POR_VISITA = _entero("LIMITE_GRATIS_VISITA", 3)   # análisis gratis por visita cada 24 h
+GRATIS_POR_DIA = _entero("LIMITE_GRATIS_DIA", 150)       # análisis gratis de toda la app cada 24 h (cuida Google)
 
 fuente = FuenteGoogle(
     api_key=cfg("GOOGLE_API_KEY"),
@@ -82,7 +96,7 @@ fuente = FuenteGoogle(
     offline=DEMO,
 )
 accesos = Accesos(f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv" if SHEET_ID else "",
-                  archivo_usos=os.path.join(BASE, "codigos_usos.json"))
+                  archivo_usos=os.path.join(BASE, "codigos_usos.json"), demo=DEMO, codigos=CODIGOS_ACTIVOS)
 meta = MedicionMeta(cfg("META_PIXEL_ID"), cfg("META_CAPI_TOKEN"), cfg("META_TEST_CODE"))
 
 
@@ -96,7 +110,16 @@ def _pagos(clave: str, precios: tuple, demo: bool, version_clase: int):
 
 pagos = _pagos(cfg("STRIPE_RESTRICTED_KEY"), tuple(sorted(PRECIOS.items())), DEMO, id(PagosStripe))
 
+
+@st.cache_resource
+def _limites():
+    return Limites()
+
+
+limites = _limites()
 ss = st.session_state
+ss.setdefault("visita", uuid.uuid4().hex)
+ss.setdefault("guardados", [])         # análisis ya pagados que se pueden volver a abrir
 ss.setdefault("giro", None)
 ss.setdefault("candidatos", None)
 ss.setdefault("ubicacion", None)
@@ -124,6 +147,11 @@ st.markdown("""
 .fs-tag-est {color:#B26A00; font-weight:700; font-size:.72rem;}
 .fs-tag-int {color:#1F4FA3; font-weight:700; font-size:.72rem;}
 .fs-muted {color:#5C6B7A; font-size:.86rem;}
+@media (max-width: 900px) {input, textarea {font-size: 16px !important;}}   /* menos de 16 px: el iPhone hace zoom */
+@media (max-width: 640px) {   /* en el celular, opciones fáciles de tocar con el dedo */
+  [data-testid="stRadio"] label[data-baseweb="radio"] {min-height: 40px; align-items: center;}
+  .fs-muted a, [data-testid="stCaptionContainer"] a {display: inline-block; padding: 8px 0;}
+}
 </style>""", unsafe_allow_html=True)
 
 NIVEL_TXT = {"favorable": "Favorable", "reservas": "Con reservas", "desfavorable": "Desfavorable"}
@@ -191,7 +219,7 @@ RADIOS = {300: "300 m · unas 4 cuadras", 500: "500 m · unos 6 min a pie",
           800: "800 m · unos 10 min a pie", 1000: "1 km · unos 12 min a pie o 3 en auto"}
 
 
-@st.cache_data(show_spinner=False, ttl=60 * 60 * 6)
+@st.cache_data(show_spinner=False, ttl=60 * 60 * 6, max_entries=400)
 def _consultar_lugares(giro_key: str, lat: float, lng: float, r_comp: int, r_atr: int, demo: bool):
     comp = fuente.competidores(lat, lng, giro_key, radio_m=r_comp)
     avisos = []
@@ -235,27 +263,50 @@ def correr_analisis(giro_key: str, ub: Ubicacion, radio: int = 500, uid: str = "
 # ── Regreso desde Stripe ──────────────────────────────────────────────────────
 qp = st.query_params
 sid = qp.get("session_id", "")
-if qp.get("pago") == "ok" and sid and ss.codigo != f"STRIPE:{sid}":
-    rp = pagos.verificar(sid)
+
+
+def activar_pago(r: dict):
+    """Deja activo lo que confirmó Stripe, aunque ya solo queden análisis guardados."""
+    ss.codigo, ss.plan, ss.restantes = r["codigo"], r["plan"], r["restantes"]
+    ss.guardados = r.get("guardados") or []
+
+
+if qp.get("pago") == "ok" and sid and ss.get("_sid_revisado") != sid:
+    ss["_sid_revisado"] = sid      # una sola consulta a Stripe por visita, no en cada clic
+    if limites.permitir(f"regreso:{ss.visita}", 10, 3600) and limites.permitir("regreso", 600, 3600):
+        rp = pagos.verificar(sid)
+    else:
+        rp = {"ok": False, "mensaje": "Demasiados intentos. Espera unos minutos y recarga la página."}
+    ss.pop("_aviso_pago", None)
     if rp["ok"]:
-        ss.codigo, ss.plan, ss.restantes = rp["codigo"], rp["plan"], rp["restantes"]
-        if not ss.get("_compra_registrada"):
+        activar_pago(rp)
+        if not ss.get("_compra_registrada") and not rp.get("guardados"):   # al reabrir no es otra compra
             ss["_compra_registrada"] = True
             # event_id = sesión de Stripe: Meta no cuenta doble si el Pixel también la envía
             meta.evento("Purchase", valor=PRECIOS.get(rp["plan"]), contenido=f"paquete_{rp['plan']}", event_id=sid)
-        st.success(f"**{rp['mensaje']}** Ya puedes analizar tus ubicaciones. Guarda el enlace de esta página: con él "
-                   "vuelves a tu reporte aunque cierres el navegador. También puedes reactivarlo con el correo con el que pagaste.")
+        st.success(f"**{rp['mensaje']}** Ya puedes analizar tus ubicaciones. Guarda el enlace de esta página y no lo "
+                   "compartas: con él vuelves a tus análisis aunque cierres el navegador. También puedes reactivarlo con "
+                   "tu correo y el nombre del titular.")
+    elif rp.get("guardados"):
+        activar_pago(rp)
+        ss["_aviso_pago"] = "Ya usaste todas las ubicaciones de este paquete. Puedes volver a abrir tus análisis aquí abajo."
     else:
-        if not pagos.clave and not ss.get("_compra_registrada"):   # pagó, pero sin clave no sabemos qué paquete
-            ss["_compra_registrada"] = True
-            meta.evento("Purchase", contenido="paquete", event_id=sid)
-        st.warning(rp["mensaje"] + " Escribe el correo con el que pagaste en **¿Ya pagaste? Activa tu paquete** y se activa.")
+        ss["_aviso_pago"] = (rp["mensaje"] + " También puedes activarlo con tu correo de compra en "
+                             "**¿Ya pagaste? Activa tu paquete**.")
 elif qp.get("pago") == "ok" and not sid and not tiene_pago():
-    if not ss.get("_compra_registrada"):
-        ss["_compra_registrada"] = True
-        meta.evento("Purchase", contenido="paquete")
-    st.success("**¡Gracias por tu compra!** Escribe abajo, en **¿Ya pagaste? Activa tu paquete**, el correo con el que pagaste en Stripe "
-               "y tu paquete se activa al momento.")
+    st.info("**¡Gracias por tu compra!** Escribe abajo, en **¿Ya pagaste? Activa tu paquete**, el correo con el que "
+            "pagaste en Stripe y tu paquete se activa al momento.")
+if ss.get("_aviso_pago") and not tiene_pago():
+    st.warning(ss["_aviso_pago"])
+
+# Instagram, Facebook y TikTok abren las ligas en su propio navegador, que no siempre deja descargar archivos
+try:
+    _agente = st.context.headers.get("User-Agent", "")
+except Exception:
+    _agente = ""
+if any(x in _agente for x in ("Instagram", "FBAN", "FBAV", "musical_ly", "BytedanceWebview", "TikTok")):
+    st.info("Estás dentro del navegador de una red social. Para pagar y descargar tu reporte sin problemas, toca el menú "
+            "**⋯** y elige **Abrir en Safari** o **Abrir en Chrome**.")
 
 # ══════════════════════════════════════════════════════════════════════════════
 # ENCABEZADO
@@ -318,10 +369,17 @@ def bloque_codigo():
             cod = st.text_input("Código", value="" if ss.codigo.startswith(("STRIPE:", "SOCIO:")) else ss.codigo,
                                 placeholder=("Código del socio" if SOCIO else
                                              "Correo con el que pagaste, o tu código (4SITE-…)"),
-                                label_visibility="collapsed")
+                                label_visibility="collapsed", max_chars=200)
+            titular = (st.text_input("Nombre del titular de la tarjeta", key="titular", max_chars=120,
+                                     help="Como lo escribiste al pagar. Así nadie más puede usar tu paquete con tu correo.")
+                       if "@" in cod and not SOCIO else "")
         with cc2:
             if st.button("Activar", use_container_width=True):
-                if SOCIO and cod.strip().upper() == SOCIO.codigo.upper():
+                correo = cod.strip().lower()
+                if not (limites.permitir(f"activar:{ss.visita}", 8, 900) and limites.permitir("activar", 300, 3600)
+                        and ("@" not in correo or limites.permitir(f"correo:{correo}", 6, 3600))):
+                    st.error("Demasiados intentos. Espera unos minutos y vuelve a probar.")
+                elif SOCIO and codigos_iguales(cod, SOCIO.codigo):
                     quedan = socios_mod.restantes(SOCIO)
                     if quedan:
                         ss.codigo, ss.plan, ss.restantes = f"SOCIO:{SOCIO.clave}", "socio", quedan
@@ -329,10 +387,10 @@ def bloque_codigo():
                     else:
                         st.error(f"Ya usaste los {SOCIO.cupo_mensual} reportes de este mes. Escríbenos para ampliar tu plan.")
                 elif "@" in cod and not SOCIO:
-                    r = pagos.buscar_por_correo(cod)
-                    if r["ok"]:
-                        ss.codigo, ss.plan, ss.restantes = r["codigo"], r["plan"], r["restantes"]
-                        st.success(r["mensaje"])
+                    r = pagos.buscar_por_correo(cod, titular)
+                    if r["ok"] or r.get("guardados"):
+                        activar_pago(r)
+                        ss["_aviso_pago"] = "" if r["ok"] else r["mensaje"] + " Puedes volver a abrir tus análisis."
                         st.rerun()
                     else:
                         st.error(r["mensaje"])
@@ -340,6 +398,7 @@ def bloque_codigo():
                     r = accesos.validar(cod)
                     if r["ok"]:
                         ss.codigo, ss.plan, ss.restantes = cod.strip().upper(), r["plan"], r["restantes"]
+                        ss.guardados, ss["_aviso_pago"] = [], ""
                         st.success(r["mensaje"])
                     else:
                         st.error(r["mensaje"])
@@ -378,8 +437,64 @@ ss.setdefault("res_giros", None)
 ss.setdefault("res_zonas", None)
 
 
+def giro_fijo() -> str | None:
+    """Giro al que está amarrado el paquete (Básico y Completo), también al volver otro día."""
+    if paquete_comprado().tiene(planes.GIRO_LIBRE):
+        return None
+    if ss.locales_pagados:
+        return ss.locales_pagados[0].giro_key
+    return next((x["giro"] for x in ss.guardados if x["giro"] in GIROS), None) if tiene_pago() else None
+
+
+def registro_de(lec) -> str:
+    """Lo mínimo para volver a abrir este análisis otro día (se guarda en el pago, en Stripe)."""
+    u = lec.ubicacion
+    return json.dumps({"giro": lec.giro_key, "lat": round(u.lat, 6), "lng": round(u.lng, 6), "radio": lec.radio,
+                       "dir": u.direccion[:150], "calle": u.calle[:60], "col": u.colonia[:50], "mun": u.municipio[:50],
+                       "edo": u.estado[:40]}, ensure_ascii=False, separators=(",", ":"))
+
+
+def _ya_abierto(g: dict) -> bool:
+    return any(l.giro_key == g["giro"] and _distancia_m(l.ubicacion.lat, l.ubicacion.lng, g["lat"], g["lng"]) < 2
+               for l in ss.locales_pagados)
+
+
+def mostrar_guardados():
+    """Análisis pagados en otra visita: se reabren sin descontar ubicaciones (el celular cierra la página solo)."""
+    pend = [g for g in ss.guardados if g["giro"] in GIROS and not _ya_abierto(g)]
+    if not pend:
+        return
+    with st.container(border=True):
+        st.markdown("**Tus análisis pagados.** Vuelve a abrirlos sin gastar otra ubicación; los datos se consultan de nuevo.")
+        for i, g in enumerate(pend):
+            lugar_txt = str(g.get("dir") or f"{g['lat']:.5f}, {g['lng']:.5f}")
+            if st.button(f"{GIROS[g['giro']]['nombre']} · {lugar_txt[:70]}", key=f"guardado_{i}", use_container_width=True):
+                if not limites.permitir(f"reabrir:{ss.codigo}", 30, 86400):
+                    st.error("Ya abriste tus análisis muchas veces hoy. Vuelve a intentar mañana.")
+                    return
+                ub = Ubicacion(g["lat"], g["lng"], lugar_txt, "exacta", calle=str(g.get("calle", "")),
+                               colonia=str(g.get("col", "")), municipio=str(g.get("mun", "")), estado=str(g.get("edo", "")))
+                try:
+                    with st.spinner("Abriendo tu análisis…"):
+                        lec = correr_analisis(g["giro"], ub, g["radio"] if g.get("radio") in RADIOS else 500)
+                except ErrorDatos as e:
+                    st.error(MENSAJES_ERROR.get(e.tipo, "No pudimos abrir el análisis. Intenta de nuevo."))
+                    return
+                ss.giro, ss.lectura = g["giro"], lec
+                ss.locales_pagados.append(lec)
+                st.rerun()
+
+
 def ejecutar_analisis(giro_key: str, ub: Ubicacion, radio: int, punto=None, ub_original: Ubicacion | None = None):
     """Analiza un punto con Google + INEGI, descuenta la ubicación si hay pago y abre el tablero."""
+    if not tiene_pago() and not DEMO:
+        if not limites.permitir(f"gratis:{ss.visita}", GRATIS_POR_VISITA, 86400):
+            st.warning(f"Ya usaste tus {GRATIS_POR_VISITA} consultas gratis de hoy. Para seguir, elige un paquete desde "
+                       f"${PRECIOS['basico']:,}.")
+            return
+        if not limites.permitir("gratis", GRATIS_POR_DIA, 86400):
+            st.warning("Hoy se agotaron las consultas gratis. Vuelve mañana o elige un paquete: esas no se detienen.")
+            return
     try:
         with st.status("Revisando la ubicación…", expanded=True) as stt:
             if DEMO and radio > 500:
@@ -400,11 +515,16 @@ def ejecutar_analisis(giro_key: str, ub: Ubicacion, radio: int, punto=None, ub_o
         ss.lectura = lec
         if tiene_pago():
             if MODO_SOCIO:
-                socios_mod.registrar_uso(SOCIO)
+                descontado = socios_mod.registrar_uso(SOCIO)
             else:
-                (pagos.consumir if PagosStripe.es_codigo(ss.codigo) else accesos.consumir)(ss.codigo)
-            ss.restantes -= 1
-            ss.locales_pagados.append(lec)
+                descontado = (pagos if PagosStripe.es_codigo(ss.codigo) else accesos).consumir(ss.codigo, registro_de(lec))
+            if descontado:
+                ss.restantes -= 1
+                ss.locales_pagados.append(lec)
+            else:   # se gastaron en otra pestaña o teléfono con el mismo paquete
+                ss.restantes = 0
+                lec.avisos.append("Tu paquete ya no tiene ubicaciones: se usaron en otra pestaña o dispositivo. Este "
+                                  "análisis se muestra en versión gratis.")
         if not ss.ev_vista:
             meta.evento("ViewContent", contenido=f"lectura:{giro_key}")
             ss.ev_vista = True
@@ -440,7 +560,7 @@ def mostrar_giros(ub: Ubicacion, res: dict):
         st.warning("Aquí vive poca gente. Si el punto está en una zona de oficinas, comercios o paso, la demanda depende "
                    "de quien trabaja o pasa por ahí, y esta comparación se queda corta.")
     pq = paquete_activo() if tiene_pago() else paquete_comprado()
-    bloqueado = bool(ss.locales_pagados) and not pq.tiene(planes.GIRO_LIBRE)
+    fijo = giro_fijo()
     n_vis = len(res["giros"]) if pq.giros is None else pq.giros
 
     def fila(f, i):
@@ -455,7 +575,7 @@ def mostrar_giros(ub: Ubicacion, res: dict):
                 st.markdown(f"<span class='fs-muted'>{f['n']} competidor(es) a {res['radio']} m<br>Personas por negocio: "
                             f"<b>{aqui}</b> · municipio {mun}</span>", unsafe_allow_html=True)
             with c3:
-                dis = bloqueado and f["giro"] != ss.locales_pagados[0].giro_key
+                dis = fijo is not None and f["giro"] != fijo
                 if st.button("Validar aquí", key=f"val_{f['giro']}", use_container_width=True, disabled=dis,
                              help="Análisis completo de este giro en este punto (competencia en Google Maps, "
                                   "atractores, población). Usa tu ubicación gratis o una de tu reporte."):
@@ -527,6 +647,7 @@ def mostrar_zonas(ub: Ubicacion, res: dict):
 # INICIO: ¿QUÉ NECESITAS? → GIRO → UBICACIÓN
 # ══════════════════════════════════════════════════════════════════════════════
 if ss.lectura is None:
+    mostrar_guardados()
     if not ss.modo:
         st.markdown("<div class='mk-sec'>¿Qué necesitas?</div>", unsafe_allow_html=True)
         cols = st.columns(3, gap="medium")
@@ -597,9 +718,9 @@ if ss.lectura is None:
         opciones = list(GIROS.keys())
         if "giro_sel" not in ss:
             ss.giro_sel = ss.giro
-        bloqueado = bool(ss.locales_pagados) and not paquete_comprado().tiene(planes.GIRO_LIBRE)
+        bloqueado = giro_fijo() is not None
         if bloqueado:
-            ss.giro_sel = ss.locales_pagados[0].giro_key
+            ss.giro_sel = giro_fijo()
         giro = st.selectbox("Giro", opciones, index=None, key="giro_sel", disabled=bloqueado,
                             format_func=lambda k: GIROS[k]["nombre"], placeholder="Elige tu giro",
                             label_visibility="collapsed")
@@ -619,7 +740,7 @@ if ss.lectura is None:
         texto = st.text_input("Dirección", placeholder=("Colonia y ciudad, o una calle de referencia" if ss.modo == "zonas"
                                                         else "Calle y número, colonia, ciudad"),
                               help="También puedes pegar un enlace de Google Maps o coordenadas (19.4326, -99.1332).",
-                              label_visibility="collapsed")
+                              label_visibility="collapsed", max_chars=600)
         st.caption("Mientras más completa la dirección, más preciso el resultado. También puedes pegar un enlace "
                    "de Google Maps.")
         buscar = st.form_submit_button("Buscar dirección", type="primary", use_container_width=True)
@@ -629,6 +750,8 @@ if ss.lectura is None:
             st.warning("Primero elige qué negocio quieres abrir (paso 1).")
         elif len((texto or "").strip()) < 6:
             st.warning("Escribe la dirección: calle y número, colonia y ciudad.")
+        elif not DEMO and not (limites.permitir(f"buscar:{ss.visita}", 40, 3600) and limites.permitir("buscar", 1500, 86400)):
+            st.warning("Hiciste muchas búsquedas seguidas. Espera un rato y vuelve a intentar.")
         else:
             try:
                 with st.spinner("Buscando la dirección…"):
@@ -720,7 +843,7 @@ if ss.lectura is None:
             if st.button(etiqueta, type="primary", use_container_width=True, disabled=not listo):
                 ejecutar_analisis(ss.giro, ub, radio, punto=ss.punto)
         elif ss.modo == "recomendar":
-            if st.button("Ver qué negocio conviene aquí (gratis)", type="primary", use_container_width=True,
+            if st.button("Ver qué negocio conviene aquí", type="primary", use_container_width=True,
                          disabled=not listo):
                 p = punto_sin_google(ub, ss.punto)
                 with st.spinner("Comparando 15 giros con datos de INEGI…"):
@@ -787,6 +910,9 @@ with cr2:
                 unsafe_allow_html=True)
 if R != base.radio:
     if R > getattr(base, "radio_datos", 600):
+        if not completo and not DEMO and not limites.permitir(f"radio:{ss.visita}", 6, 86400):
+            st.warning("Ya ampliaste el área varias veces hoy. Con un paquete puedes hacerlo sin este tope.")
+            st.stop()
         try:
             with st.spinner(f"Consultando hasta {R} m…"):
                 nueva = correr_analisis(base.giro_key, base.ubicacion, R, uid=base.uid)
@@ -949,12 +1075,19 @@ if ss.locales_pagados:
     if MODO_SOCIO:
         marca = {"nombre": SOCIO.nombre, "logo_ruta": SOCIO.logo_ruta, "color": SOCIO.color, "contacto": SOCIO.contacto}
     vistas_pagadas = [vista(l, l.radio) for l in ss.locales_pagados]
-    pdf = generar_pdf(vistas_pagadas, calcs, marca=marca, fichas=fichas)
+    # Los archivos se arman una vez y se guardan: rehacerlos en cada toque hacía lenta la página en el celular
+    _clave_arch = repr(([(l.uid, l.radio) for l in ss.locales_pagados], calcs, fichas, marca))
+    if ss.get("_archivos", {}).get("clave") != _clave_arch:
+        ss["_archivos"] = {"clave": _clave_arch}
+    arch = ss["_archivos"]
+    if "pdf" not in arch:
+        arch["pdf"] = generar_pdf(vistas_pagadas, calcs, marca=marca, fichas=fichas)
+    pdf = arch["pdf"]
     n = len(ss.locales_pagados)
     nombre_arch = f"reporte_{'socio' if MODO_SOCIO else '4site'}_{lec.giro_key}"
     dp1, dp2 = st.columns(2)
     with dp1:
-        st.download_button(f"Descargar PDF ({n} ubicación{'es' if n > 1 else ''})", pdf, nombre_arch + ".pdf",
+        st.download_button(f"Descargar PDF ({n} ubicaci{'ones' if n > 1 else 'ón'})", pdf, nombre_arch + ".pdf",
                            "application/pdf", type="primary", use_container_width=True)
     with dp2:
         if not paquete_comprado().tiene(planes.PPTX):
@@ -963,16 +1096,19 @@ if ss.locales_pagados:
                         unsafe_allow_html=True)
         else:
             try:
-                ppt = generar_pptx(vistas_pagadas, calcs, marca=marca)
-                st.download_button("Descargar presentación (PowerPoint)", ppt, nombre_arch + ".pptx",
+                if "ppt" not in arch:
+                    arch["ppt"] = generar_pptx(vistas_pagadas, calcs, marca=marca)
+                st.download_button("Descargar presentación (PowerPoint)", arch["ppt"], nombre_arch + ".pptx",
                                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                                    use_container_width=True,
                                    help="Para presentar a tu socio, familia o inversionista. Mismos datos que el PDF.")
             except Exception:
                 st.caption("No pudimos preparar la presentación; el PDF tiene la misma información.")
     try:
+        if "zip" not in arch:
+            arch["zip"] = mapas.zip_mapas(vistas_pagadas)
         st.download_button(f"Descargar mapas ({n} ubicaci{'ones' if n > 1 else 'ón'}, imágenes PNG)",
-                           mapas.zip_mapas(vistas_pagadas), nombre_arch + "_mapas.zip", "application/zip",
+                           arch["zip"], nombre_arch + "_mapas.zip", "application/zip",
                            use_container_width=True,
                            help="Mapa de la zona con la competencia numerada y mapa de ubicación de cada análisis.")
     except Exception:
@@ -981,7 +1117,7 @@ if ss.locales_pagados:
         st.caption(f"Te quedan **{ss.restantes}** reporte(s) este mes. Cada ubicación que analices se agrega a este PDF; "
                    "para otro cliente, empieza un reporte nuevo.")
         if st.button("Empezar reporte nuevo (otro cliente)", use_container_width=True):
-            ss.locales_pagados, ss.lectura, ss.candidatos = [], None, None
+            ss.locales_pagados, ss.lectura, ss.candidatos, ss.guardados = [], None, None, []
             st.rerun()
     elif ss.restantes > 0:
         st.info(f"Te quedan **{ss.restantes}** ubicación(es)."

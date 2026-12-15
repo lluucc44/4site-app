@@ -108,7 +108,7 @@ def test_offline_sin_fixture_falla_claro(tmp_path):
 
 
 def test_codigos_prueba_y_consumo(tmp_path):
-    a = Accesos("", archivo_usos=str(tmp_path / "u.json"))
+    a = Accesos("", archivo_usos=str(tmp_path / "u.json"), demo=True)
     assert a.validar("REPORTE-TEST")["ok"]
     assert not a.validar("NO-EXISTE")["ok"]
     assert a._usos_maximos("4SITE-299-ABCD", "reporte") == 3
@@ -298,7 +298,7 @@ def test_paquetes_reglas_y_equivalencias():
     assert P.PLANES["pro"].tiene(P.GIRO_LIBRE) and not P.PLANES["completo"].tiene(P.GIRO_LIBRE)
     assert P.por_monto(14900) == "basico" and P.por_monto(29900) == "completo" and P.por_monto(99900) == "pro"
     assert P.por_monto(9800) is None
-    a = Accesos()
+    a = Accesos(demo=True)
     assert a._paquete("4SITE-149-AB", "x") == "basico" and a._usos_maximos("4SITE-999-AB", "x") == 8
     assert a._paquete("4SITE-99-AB", "basic") == "basico" and a._paquete("4SITE-999-AB", "premium") == "pro"
     r = a.validar("PRO-TEST")
@@ -386,14 +386,137 @@ def test_stripe_activar_por_correo(monkeypatch):
         vistos.update(kw.get("params") or {})
         return _Resp({"data": [
             {"id": "cs_viejo", "created": 100, "payment_status": "paid", "currency": "mxn", "amount_total": 14900,
+             "customer_details": {"name": "José Pérez López"},
              "payment_intent": {"id": "pi_a", "metadata": {"4site_ubicaciones_usadas": "1"}}},   # ya usado
             {"id": "cs_nuevo", "created": 200, "payment_status": "paid", "currency": "mxn", "amount_total": 29900,
+             "customer_details": {"name": "José Pérez López"},
              "payment_intent": {"id": "pi_b", "metadata": {}}},
         ]})
     monkeypatch.setattr(A.requests, "get", falso_get)
     p = A.PagosStripe("rk_test_x", 9900, precios={"basico": 149, "completo": 299, "pro": 999})
-    r = p.buscar_por_correo("  Cliente@Correo.mx ")
+    r = p.buscar_por_correo("  Cliente@Correo.mx ", "jose perez")
     assert r["ok"] and r["codigo"] == "STRIPE:cs_nuevo" and r["plan"] == "completo" and r["restantes"] == 3
     assert vistos["customer_details[email]"] == "cliente@correo.mx" and vistos["status"] == "complete"
-    assert not p.buscar_por_correo("sin-arroba")["ok"]
-    assert not A.PagosStripe("", 9900).buscar_por_correo("a@b.mx")["ok"]
+    assert not p.buscar_por_correo("sin-arroba", "jose perez")["ok"]
+    for nombre in ("", "perez", "maria perez"):        # conocer el correo no basta para usar el paquete de otro
+        assert not p.buscar_por_correo("cliente@correo.mx", nombre)["ok"]
+    assert not A.PagosStripe("", 9900).buscar_por_correo("a@b.mx", "jose perez")["ok"]
+
+
+# ── Seguridad ────────────────────────────────────────────────────────────────
+def test_codigos_de_prueba_cerrados_en_produccion(tmp_path):
+    from foursite.accesos import CODIGOS_PRUEBA, leer_codigos
+    a = Accesos("", archivo_usos=str(tmp_path / "u.json"), codigos=leer_codigos("4site-299-abc:reporte,\nMIO-1:pro"))
+    assert not any(a.validar(c)["ok"] for c in CODIGOS_PRUEBA)
+    assert a.validar("4SITE-299-ABC")["restantes"] == 3 and a.validar("mio-1")["plan"] == "pro"
+    assert [a.consumir("4SITE-299-ABC") for _ in range(4)] == [True, True, True, False]   # no se pasa del tope
+
+
+def test_nada_secreto_en_el_codigo():
+    import pathlib
+    import re
+    raiz = pathlib.Path(__file__).resolve().parents[1]
+    txt = "\n".join(p.read_text(encoding="utf-8") for p in [raiz / "app.py", *(raiz / "foursite").glob("*.py")])
+    assert 'cfg("SHEET_ID", "")' in txt and "docs.google.com/spreadsheets/d/{SHEET_ID}" in txt
+    assert not re.search(r"AIza[0-9A-Za-z_-]{30}|[rs]k_live_[0-9A-Za-z]{8}|sk-ant-", txt)
+
+
+def test_stripe_reembolso_doble_uso_y_guardados(monkeypatch):
+    import json
+    from foursite import accesos as A
+    md, cargo, escribe = {}, {"refunded": False, "code": 200}, {"code": 200}
+
+    def fake_get(url, **kw):
+        if "/charges/" in url:
+            return _Resp({"refunded": cargo["refunded"]}, cargo["code"])
+        return _Resp({"payment_status": "paid", "currency": "mxn", "amount_total": 14900,
+                      "payment_intent": {"id": "pi_1", "latest_charge": "ch_1", "metadata": dict(md)}})
+
+    def fake_post(url, data=None, **kw):
+        if escribe["code"] == 200:
+            md.update({k[9:-1]: v for k, v in data.items()})
+        return _Resp({}, escribe["code"])
+    monkeypatch.setattr(A.requests, "get", fake_get)
+    monkeypatch.setattr(A.requests, "post", fake_post)
+    p = A.PagosStripe("rk", 9900)
+    cod = p.verificar("cs_a")["codigo"]
+    reg = json.dumps({"giro": "cafeteria", "lat": 19.29, "lng": -99.65, "radio": 500, "dir": "Av. Ñ 1"}, ensure_ascii=False)
+    assert p.consumir(cod, reg) and not p.consumir(cod, reg)     # segunda pestaña: ya no hay
+    r = p.verificar("cs_a")
+    assert not r["ok"] and r["guardados"][0]["dir"] == "Av. Ñ 1"   # pero su análisis se puede reabrir
+    cargo["code"] = 403
+    assert p.verificar("cs_a")["guardados"]                        # sin permiso de Charges no truena
+    cargo.update(code=200, refunded=True)
+    r = p.verificar("cs_a")
+    assert "reembolsado" in r["mensaje"] and not r.get("guardados")
+    md.clear(); cargo["refunded"] = False; escribe["code"] = 403   # la clave no puede escribir: no regala usos
+    q = A.PagosStripe("rk", 9900)
+    assert q.consumir("STRIPE:cs_b") and not q.verificar("cs_b")["ok"]
+    for malo in ("cs_x/../../charges", "cs_a?x=1", "cs_", "cs_a#"):
+        assert "no es válido" in p.verificar(malo)["mensaje"]
+
+
+def test_limites():
+    from foursite.limites import Limites
+    t = {"v": 0}
+    l = Limites(reloj=lambda: t["v"])
+    assert [l.permitir("a", 2, 60) for _ in range(3)] == [True, True, False]
+    assert l.permitir("b", 2, 60)
+    t["v"] = 61
+    assert l.permitir("a", 2, 60)
+
+
+def test_mapa_no_filtra_nombres_ni_ejecuta_codigo():
+    from foursite import dashboard as db
+    comp = [lugar("</script><script>alert(1)</script><!--", 50, 4.5, 400), lugar("Café Secreto", 90, 4.7, 1200)]
+    lec = analizar("cafeteria", UB, comp, False, ATR_OK)
+    h = db.mapa_html(lec, 1)
+    datos = h[h.index("const D="):h.index("const esc")]
+    assert "<" not in datos and "Café Secreto" not in h
+    assert "Café Secreto" in db.mapa_html(lec, 2) and h.count('integrity="sha384-') == 2
+
+
+def test_socio_respeta_cupo(tmp_path, monkeypatch):
+    from foursite import socios
+    monkeypatch.setattr(socios, "ARCHIVO_USOS", str(tmp_path / "u.json"))
+    s = socios.Socio("x", "X", "C-1", cupo_mensual=1)
+    assert socios.registrar_uso(s) and not socios.registrar_uso(s)
+
+
+def test_esquina_sin_cruces_no_inventa_distancia():
+    from foursite import esquina
+    assert "999" not in esquina.Posicion("media_cuadra", 999, [], "Av A").texto
+
+
+# ── La app completa (modo demostración, sin red) ─────────────────────────────
+def _app(monkeypatch, **estado):
+    import pathlib
+    from streamlit.testing.v1 import AppTest
+    monkeypatch.setenv("FOURSITE_DEMO", "1")
+    at = AppTest.from_file(str(pathlib.Path(__file__).resolve().parents[1] / "app.py"), default_timeout=90)
+    for k, v in estado.items():
+        at.session_state[k] = v
+    return at.run()
+
+
+GUARDADO = {"giro": "cafeteria", "lat": 19.2904884, "lng": -99.6570429, "radio": 500, "calle": "Avenida Miguel Hidalgo",
+            "dir": "Av. Miguel Hidalgo 300, Centro, Toluca", "mun": "Toluca", "edo": "Estado de México"}
+
+
+def test_app_reabre_analisis_pagado_sin_descontar(monkeypatch):
+    at = _app(monkeypatch, codigo="STRIPE:cs_demo_1", plan="basico", restantes=0, guardados=[GUARDADO])
+    assert not at.exception
+    at.button(key="guardado_0").click().run()
+    assert not at.exception and at.session_state["lectura"] is not None
+    assert len(at.session_state["locales_pagados"]) == 1 and at.session_state["restantes"] == 0
+
+
+def test_app_paquete_agotado_en_otro_dispositivo(monkeypatch):
+    from foursite import accesos as A
+    monkeypatch.setattr(A.PagosStripe, "consumir", lambda self, c, r="": False)
+    at = _app(monkeypatch, codigo="STRIPE:cs_demo_2", plan="completo", restantes=3, modo="validar", giro="cafeteria")
+    at.text_input[-1].set_value("Av. Miguel Hidalgo Pte 300, Centro, Toluca, Estado de Mexico")
+    next(b for b in at.button if b.label == "Buscar dirección").click().run()
+    next(b for b in at.button if b.label.startswith("Analizar el punto")).click().run()
+    assert not at.exception and at.session_state["restantes"] == 0 and not at.session_state["locales_pagados"]
+    assert any("otra pestaña" in w.value for w in at.warning)

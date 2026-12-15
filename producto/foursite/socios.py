@@ -17,11 +17,13 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import threading
 from dataclasses import dataclass
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARCHIVO = os.path.join(BASE, "datos_socios", "socios.json")
 ARCHIVO_USOS = os.path.join(BASE, "datos_socios", "usos_socios.json")
+_CANDADO = threading.Lock()
 
 
 @dataclass
@@ -89,15 +91,20 @@ def restantes(socio: Socio) -> int:
     return max(0, socio.cupo_mensual - usados_mes(socio))
 
 
-def registrar_uso(socio: Socio):
-    """Cuenta un reporte del mes. En Streamlit Cloud el archivo se borra al reiniciar la app:
+def registrar_uso(socio: Socio) -> bool:
+    """Cuenta un reporte del mes; False si ya no quedaba cupo. En Streamlit Cloud el archivo se borra al reiniciar la app:
     para cobrar, usa también el registro que se manda a Meta/Sheet o cuenta los PDF que te reporta el socio."""
-    u = _usos()
-    k = f"{socio.clave}|{_mes()}"
-    u[k] = u.get(k, 0) + 1
-    try:
-        os.makedirs(os.path.dirname(ARCHIVO_USOS), exist_ok=True)
-        with open(ARCHIVO_USOS, "w", encoding="utf-8") as f:
-            json.dump(u, f)
-    except Exception:
-        pass
+    with _CANDADO:
+        u = _usos()
+        k = f"{socio.clave}|{_mes()}"
+        if u.get(k, 0) >= socio.cupo_mensual:
+            return False
+        u[k] = u.get(k, 0) + 1
+        try:
+            os.makedirs(os.path.dirname(ARCHIVO_USOS), exist_ok=True)
+            with open(ARCHIVO_USOS + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(u, f)
+            os.replace(ARCHIVO_USOS + ".tmp", ARCHIVO_USOS)
+        except Exception:
+            pass
+        return True

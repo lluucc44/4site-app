@@ -63,14 +63,11 @@ def _lista(items, s, viñeta="•"):
     return [Paragraph(_t(x), s["item"], bulletText=viñeta) for x in items]
 
 
-_PIE = {"txt": "4site · Don't guess. Foresee. · hola@4site.mx"}
-
-
 def _pie(canvas, doc):
     canvas.saveState()
     canvas.setFont("Helvetica", 7.5)
     canvas.setFillColor(GRIS)
-    canvas.drawString(18 * mm, 10 * mm, _t(_PIE["txt"]))
+    canvas.drawString(18 * mm, 10 * mm, _t(doc.pie_4site))
     canvas.drawRightString(198 * mm, 10 * mm, f"Página {doc.page}")
     canvas.restoreState()
 
@@ -283,13 +280,14 @@ def _bloque_ubicacion(lec: Lectura, s, calc: dict | None, num: int | None, ficha
 def generar_pdf(lecturas: list, calculos: dict | None = None, es_muestra: bool = False,
                 marca: dict | None = None, fichas: dict | None = None) -> bytes:
     """marca: {nombre, logo_ruta, color, contacto} de un socio. fichas: {indice: {cliente, renta, m2, notas, asesor}}."""
-    _PIE["txt"] = (f"{marca['nombre']} · {marca.get('contacto', '')} · con tecnología 4site" if marca
-                   else "4site · Don't guess. Foresee. · hola@4site.mx")
+    pie = (f"{marca['nombre']} · {marca.get('contacto', '')} · con tecnología 4site" if marca
+           else "4site · Don't guess. Foresee. · hola@4site.mx")
     """lecturas: lista de Lectura. calculos: {indice_lectura: dict calculadora + entradas}."""
     s = _estilos()
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
                             bottomMargin=18 * mm, title="Reporte de ubicación 4site", author="4site")
+    doc.pie_4site = pie    # en el documento y no en el módulo: dos clientes a la vez no mezclan su pie de página
     st = []
     if marca and marca.get("logo_ruta") and os.path.exists(marca["logo_ruta"]):
         st.append(Image(marca["logo_ruta"], width=55 * mm, height=55 * mm / 3, kind="proportional"))

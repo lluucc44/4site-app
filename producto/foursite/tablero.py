@@ -396,8 +396,8 @@ def pagina(lec, completo: bool, visibles: int, mapa_bloque: str, negocios_html: 
 
 
 _MAPA_ZONAS = r"""<!doctype html><html lang="es"><head><meta charset="utf-8">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"></script>
 <style>html,body,#m{height:100%;margin:0;font-family:system-ui,sans-serif}#m{border-radius:14px;border:1px solid #E3E8EF}
 .z{width:26px;height:26px;border-radius:50%;color:#fff;font:800 12px system-ui;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.35)}
 .lg{position:absolute;bottom:10px;left:10px;z-index:500;background:#fff;border:1px solid #E3E8EF;border-radius:10px;padding:7px 10px;font-size:11px;line-height:1.7}
@@ -425,4 +425,4 @@ def mapa_zonas_html(lat: float, lng: float, res: dict, visibles: int | None = No
 
 
 def datos_json(obj) -> str:
-    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+    return json.dumps(obj, ensure_ascii=False).replace("<", "\\u003c")

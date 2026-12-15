@@ -8,6 +8,9 @@ on:
     - cron: "17 * * * *"
   workflow_dispatch:          # botón "Run workflow" para ejecutarlo a mano
 
+permissions:
+  contents: read            # lo mínimo: este trabajo no puede cambiar nada del repositorio
+
 concurrency:
   group: keep-awake
   cancel-in-progress: false

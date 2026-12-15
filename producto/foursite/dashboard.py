@@ -523,8 +523,8 @@ def tabla_comparacion(lecturas: list) -> str:
 # ══════════════════════════════════════════════════════════════════════════════
 _MAPA = r"""<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}html,body{height:100%;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#13243B}
 #wrap{position:relative;height:100%;border:1px solid #E3E8EF;border-radius:14px;overflow:hidden;background:#E9EEF4}
@@ -575,9 +575,10 @@ def mapa_html(lec, visibles: int) -> str:
     data = {
         "lat": lec.ubicacion.lat, "lng": lec.ubicacion.lng, "dir": lec.ubicacion.direccion, "visibles": visibles,
         "radio": lec.radio,
-        "comp": [{"n": c.nombre, "lat": c.lat, "lng": c.lng, "d": c.distancia_m, "r": c.calificacion, "rv": c.resenas}
-                 for c in ordenados(lec)],
+        # Los que están cerrados van sin nombre ni reseñas: lo que llega al navegador se puede leer
+        "comp": [{"n": c.nombre if i < visibles else "", "lat": c.lat, "lng": c.lng, "d": c.distancia_m,
+                  "r": c.calificacion, "rv": c.resenas if i < visibles else 0} for i, c in enumerate(ordenados(lec))],
         "atr": [{"n": a.nombre, "lat": a.lat, "lng": a.lng, "d": a.distancia_m,
                  "c": ATRACTORES.get(a.categoria, {}).get("nombre", "")} for a in lec.atractores],
     }
-    return _MAPA.replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
+    return _MAPA.replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))

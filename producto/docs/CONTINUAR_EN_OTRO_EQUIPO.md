@@ -104,7 +104,7 @@ Si algo falla, abre share.streamlit.io → tu app → **Manage app**: ahí ves e
 | `PRECIO_BASICO`, `PRECIO_COMPLETO`, `PRECIO_PRO` | Precio de cada paquete (debe coincidir con Stripe) | Ya tienen valor (149, 299, 999) |
 | `CORREO_CONTACTO`, `WHATSAPP_CONTACTO` | Botones de contacto | Recomendado |
 | `SOCIOS_JSON` | Inmobiliarias con su logo y cupo | Cuando tengas socios |
-| `SHEET_ID` | Hoja de Google con códigos de compra | Ya tiene valor |
+| `CODIGOS_ACTIVOS` | Códigos de compra vendidos a mano: `"CODIGO:basico, OTRO:pro"` (ver `docs/SEGURIDAD.md`) | Si tienes códigos activos |
 
 Sin las ligas de Stripe, la app **no cobra**: los botones de compra abren tu correo o WhatsApp. Qué incluye cada paquete y cómo configurarlo: `docs/PAQUETES.md`.
 

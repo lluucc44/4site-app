@@ -35,6 +35,8 @@ class Posicion:
             return f"en esquina ({cruce})"
         if self.tipo == "cerca_esquina":
             return f"cerca de la esquina, a unos {self.distancia_m} m del cruce de {cruce}"
+        if not self.calles_cruce or self.distancia_m >= 999:   # sin cruces en el área: no inventamos una distancia
+            return "a media cuadra, sin cruces de calles cerca del punto"
         return f"a media cuadra, a unos {self.distancia_m} m de la esquina más cercana ({cruce})"
 
 
@@ -112,11 +114,12 @@ def _consulta(lat: float, lng: float, radio: int = 150) -> str:
 
 
 @lru_cache(maxsize=256)
-def _descargar(lat: float, lng: float) -> dict | None:
+def _descargar(lat: float, lng: float) -> dict:
+    """Lanza ConnectionError si nadie responde: así una falla momentánea no se queda guardada en la memoria."""
     import requests
     for url in URLS:
         try:
-            r = requests.post(url, data={"data": _consulta(lat, lng)}, headers={"User-Agent": AGENTE}, timeout=8)
+            r = requests.post(url, data={"data": _consulta(lat, lng)}, headers={"User-Agent": AGENTE}, timeout=5)
             if r.ok and "json" in r.headers.get("content-type", ""):
                 return r.json()
         except Exception:
@@ -124,12 +127,26 @@ def _descargar(lat: float, lng: float) -> dict | None:
     try:  # Overpass caído o saturado: pedimos el área (unos 260 × 260 m) a la API de OpenStreetMap
         d = 0.0012
         r = requests.get(OSM_API, params={"bbox": f"{lng - d:.6f},{lat - d:.6f},{lng + d:.6f},{lat + d:.6f}"},
-                         headers={"User-Agent": AGENTE}, timeout=15)
+                         headers={"User-Agent": AGENTE}, timeout=8)
         if r.ok:
             return r.json()
     except Exception:
         pass
-    return None
+    raise ConnectionError("calles no disponibles")
+
+
+def solo_calles(datos: dict) -> dict:
+    """Deja solo lo que se usa: OpenStreetMap también trae negocios con teléfonos y correos."""
+    out, usados = [], set()
+    for w in datos.get("elements", []):
+        t = w.get("tags") or {}
+        if w.get("type") == "way" and t.get("highway"):
+            out.append({"type": "way", "id": w["id"], "nodes": w.get("nodes", []),
+                        "tags": {k: t[k] for k in ("highway", "name") if k in t}})
+            usados.update(w.get("nodes", []))
+    out += [{"type": "node", "id": n["id"], "lat": n["lat"], "lon": n["lon"]} for n in datos.get("elements", [])
+            if n.get("type") == "node" and n["id"] in usados]
+    return {"elements": out}
 
 
 def consultar(lat: float, lng: float, carpeta_fixtures: str | None = None, offline: bool = False) -> Posicion | None:
@@ -144,13 +161,14 @@ def consultar(lat: float, lng: float, carpeta_fixtures: str | None = None, offli
                 return clasificar(lat, lng, json.load(f))
     if offline:
         return None
-    datos = _descargar(lat, lng)
-    if datos is None:
+    try:
+        datos = _descargar(lat, lng)
+    except ConnectionError:
         return None
     if ruta:
         try:
             with open(ruta, "w", encoding="utf-8") as f:
-                json.dump(datos, f)
+                json.dump(solo_calles(datos), f)
         except OSError:
             pass
     return clasificar(lat, lng, datos)

@@ -68,7 +68,8 @@ El cliente es un emprendedor o dueño de negocio pequeño en México que está p
   corresponde ($149 → Básico, $299 → Completo, $999 → Pro).
 - **Inmobiliarias** (planes mensuales de $990 y $2,490, `docs/OFERTA_INMOBILIARIAS.md`) no cambian:
   con su enlace `?socio=` ven todo, como un Pro con su logo.
-- **Códigos de prueba** (no cobran): `BASICO-TEST`, `COMPLETO-TEST` (o `REPORTE-TEST`), `PRO-TEST`.
+- **Códigos de prueba** (solo en modo demostración, nunca en la app publicada): `BASICO-TEST`, `COMPLETO-TEST`
+  (o `REPORTE-TEST`), `PRO-TEST`. Para probar en línea crea uno propio en el Secret `CODIGOS_ACTIVOS` (`docs/SEGURIDAD.md`).
 
 ## Lo que tienes que hacer en Stripe (20 minutos)
 
