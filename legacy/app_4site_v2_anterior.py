@@ -467,7 +467,7 @@ except:
     CLAUDE_API_KEY = os.getenv("CLAUDE_API_KEY", "")
 
 # Google Sheet donde el webhook guarda los códigos
-SHEET_ID = "107pcvu1mgINU5AqJhiHLeBMQF3U8FqNhDTxVvPqNSsg"
+SHEET_ID = os.getenv("SHEET_ID", "")
 SHEET_CSV_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv"
 
 def cargar_codigos_sheet():

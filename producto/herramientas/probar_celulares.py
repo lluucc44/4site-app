@@ -53,6 +53,7 @@ with sync_playwright() as p:
             b = pg.get_by_role("button", name="Analizar el punto"); b.wait_for(timeout=30000); pg.wait_for_timeout(2500)
             res["mapa"] = pg.evaluate(MEDIR); pg.screenshot(path=f"{TAG}_{nom}_2.png")
             paso = "analizar"; b.tap(); pg.get_by_text("Tu reporte").first.wait_for(timeout=90000); pg.wait_for_timeout(5000)
+            res["arriba"] = pg.evaluate("document.querySelector('[data-testid=stMain]').scrollTop") < 5
             res["tablero"] = pg.evaluate(MEDIR); pg.screenshot(path=f"{TAG}_{nom}_3.png")
             m = next((f for f in pg.frames if f.query_selector("#map")), None)
             res["mapa_ok"] = bool(m) and m.evaluate("document.querySelectorAll('.leaflet-marker-icon').length")

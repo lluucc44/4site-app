@@ -899,6 +899,11 @@ st.markdown(db.CSS, unsafe_allow_html=True)
 etiqueta_plan = (f"{SOCIO.nombre} · plan {SOCIO.plan}" if MODO_SOCIO else f"Paquete {PQ.nombre}" if completo
                  else "Vista gratis")
 st.markdown(db.encabezado(base, etiqueta_plan), unsafe_allow_html=True)
+if ss.get("_subido") != base.uid:   # resultado nuevo: en el celular la pantalla se quedaba hasta abajo
+    ss["_subido"] = base.uid
+    components.html("""<script>
+const ir=()=>{try{const m=parent.document.querySelector('[data-testid="stMain"]');if(m)m.scrollTo(0,0);}catch(e){}};
+ir();[300,900,1800].forEach(t=>setTimeout(ir,t));</script>""", height=0)
 cr1, cr2 = st.columns([1.3, 2])
 with cr1:
     R = st.radio("Área de estudio", list(RADIOS), index=list(RADIOS).index(base.radio), horizontal=True,
