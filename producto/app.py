@@ -14,7 +14,7 @@ from dataclasses import asdict
 import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from foursite.accesos import Accesos, MedicionMeta, PagosStripe, codigos_iguales, leer_codigos  # noqa: E402
+from foursite.accesos import Accesos, MedicionMeta, PagosStripe, codigos_iguales, leer_codigos, pase_temporal  # noqa: E402
 from foursite.limites import Limites  # noqa: E402
 from foursite.analisis import analizar, calculadora, vista_radio  # noqa: E402
 from foursite.datos import ErrorDatos, FuenteGoogle, Lugar, Ubicacion, extraer_coordenadas  # noqa: E402
@@ -405,6 +405,13 @@ def bloque_codigo():
         if tiene_pago():
             st.caption(f"Paquete {paquete_activo().nombre} activo · te quedan {ss.restantes} "
                        + ("reporte(s) este mes." if MODO_SOCIO else "ubicación(es)."))
+    if tiene_pago() and pase_temporal(ss.codigo):
+        _ops = ["basico", "completo", "pro"]
+        _ver = st.radio("Clave temporal: ver la app con el paquete", _ops, index=_ops.index(ss.plan), horizontal=True,
+                           format_func=lambda k: planes.PLANES[k].nombre, key="pase_paquete")
+        if _ver != ss.plan:     # repinta todo, también lo que ya salió arriba
+            ss.plan = _ver
+            st.rerun()
 
 
 INICIO = ss.lectura is None and not (ss.get("modo") or qp.get("modo")) and not SOCIO and not tiene_pago()

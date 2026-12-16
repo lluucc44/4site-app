@@ -520,3 +520,27 @@ def test_app_paquete_agotado_en_otro_dispositivo(monkeypatch):
     next(b for b in at.button if b.label.startswith("Analizar el punto")).click().run()
     assert not at.exception and at.session_state["restantes"] == 0 and not at.session_state["locales_pagados"]
     assert any("otra pestaña" in w.value for w in at.warning)
+
+
+def test_pase_temporal_solo_en_sus_fechas(tmp_path, monkeypatch):
+    import hashlib
+    from foursite import accesos as A
+    monkeypatch.setattr(A, "PASES_TEMPORALES", {hashlib.sha256(b"PASE-X").hexdigest(): ("2026-12-16", "2026-12-18", 2)})
+    a = Accesos("", archivo_usos=str(tmp_path / "u.json"))
+    for dia, ok in (("2026-12-15", False), ("2026-12-16", True), ("2026-12-18", True), ("2026-12-19", False), ("2027-12-17", False)):
+        monkeypatch.setattr(A, "_hoy", lambda d=dia: d)
+        assert a.validar(" pase-x ")["ok"] is ok
+    monkeypatch.setattr(A, "_hoy", lambda: "2026-12-17")
+    assert [a.consumir("PASE-X") for _ in range(3)] == [True, True, False]
+    assert all(v[0] <= v[1] for v in A.PASES_TEMPORALES.values())
+
+
+def test_app_pase_cambia_de_paquete(monkeypatch):
+    import hashlib
+    from foursite import accesos as A
+    monkeypatch.setattr(A, "PASES_TEMPORALES", {hashlib.sha256(b"PASE-X").hexdigest(): ("2026-12-16", "2026-12-18", 40)})
+    at = _app(monkeypatch, codigo="PASE-X", plan="pro", restantes=40, modo="zonas")
+    assert not at.exception and not any("Exclusivo del paquete Pro ·" in m.value for m in at.markdown)
+    at.radio(key="pase_paquete").set_value("completo").run()
+    assert not at.exception and at.session_state["plan"] == "completo"
+    assert any("Exclusivo del paquete Pro ·" in m.value for m in at.markdown)

@@ -10,6 +10,8 @@ Cambios frente a la app anterior:
 """
 from __future__ import annotations
 
+import datetime
+import hashlib
 import hmac
 import io
 import json
@@ -43,6 +45,22 @@ def leer_codigos(texto: str) -> dict:
         if cod.strip() and paquete.strip():
             out[cod.strip().upper()] = paquete.strip().lower()
     return out
+
+
+# Pases temporales para explorar todos los paquetes sin pagar. Aquí solo va la huella SHA-256 de la clave (el
+# repositorio es público): {huella: (primer día, último día, análisis en total)}. Horario del centro de México.
+PASES_TEMPORALES = {
+    "9767dcfa3c1011f0c4f06c5fd510aa8391882215a0a7ebac115aed3190c055bb": ("2026-12-16", "2026-12-18", 40),
+}
+_CENTRO = datetime.timezone(datetime.timedelta(hours=-6))
+
+
+def _hoy() -> str:
+    return datetime.datetime.now(_CENTRO).date().isoformat()
+
+
+def pase_temporal(codigo: str) -> tuple | None:
+    return PASES_TEMPORALES.get(hashlib.sha256((codigo or "").strip().upper().encode()).hexdigest())
 
 
 class Accesos:
@@ -101,6 +119,17 @@ class Accesos:
         c = (codigo or "").strip().upper()
         if not c:
             return {"ok": False, "mensaje": "Escribe el código que recibiste por correo."}
+        pase = pase_temporal(c)
+        if pase:
+            desde, hasta, maximo = pase
+            if not desde <= _hoy() <= hasta:
+                return {"ok": False, "mensaje": "Esta clave temporal " + ("todavía no está activa." if _hoy() < desde
+                                                                          else "ya venció.")}
+            restantes = max(0, maximo - self._conteo().get(c, 0))
+            if not restantes:
+                return {"ok": False, "plan": "pro", "restantes": 0, "mensaje": "Esta clave temporal ya usó todos sus análisis."}
+            return {"ok": True, "plan": "pro", "restantes": restantes, "maximo": maximo, "prueba": True,
+                    "mensaje": f"Clave temporal activa. Puedes explorar todos los paquetes; quedan {restantes} análisis."}
         es_prueba = self.demo and c in CODIGOS_PRUEBA
         plan = CODIGOS_PRUEBA[c] if es_prueba else self.codigos.get(c) or self._sheet().get(c)
         if not plan:
