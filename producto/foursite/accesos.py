@@ -50,7 +50,7 @@ def leer_codigos(texto: str) -> dict:
 # Pases temporales para explorar todos los paquetes sin pagar. Aquí solo va la huella SHA-256 de la clave (el
 # repositorio es público): {huella: (primer día, último día, análisis en total)}. Horario del centro de México.
 PASES_TEMPORALES = {
-    "9767dcfa3c1011f0c4f06c5fd510aa8391882215a0a7ebac115aed3190c055bb": ("2026-12-16", "2026-12-18", 40),
+    "9767dcfa3c1011f0c4f06c5fd510aa8391882215a0a7ebac115aed3190c055bb": ("2026-12-16", "2026-12-24", 40),
 }
 _CENTRO = datetime.timezone(datetime.timedelta(hours=-6))
 
